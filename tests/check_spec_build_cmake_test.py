@@ -139,7 +139,9 @@ def test_versioned_cmake_dependency_is_accepted(tmp_path: Path) -> None:
 
 
 def test_uppercase_cmake_dependency_is_accepted(tmp_path: Path) -> None:
-    spec = CLEAN_SPEC.replace('BuildRequires:  cmake\n', 'BuildRequires:  Cmake\n')
+    spec = CLEAN_SPEC.replace(
+        'BuildRequires:  cmake\n', 'BuildRequires:  Cmake\n',
+    )
     assert _check_spec_build_cmake(_write(tmp_path, spec)) == []
 
 

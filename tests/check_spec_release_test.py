@@ -105,7 +105,10 @@ def test_whitespace_only_release_is_reported(tmp_path: Path) -> None:
     ('release', 'reason'),
     [
         pytest.param('3', 'literal number', id='literal-number'),
-        pytest.param('1%{?dist}', 'traditional Fedora form', id='traditional-fedora'),
+        pytest.param(
+            '1%{?dist}', 'traditional Fedora form',
+            id='traditional-fedora',
+        ),
         pytest.param('2.1', 'decimal', id='decimal'),
     ],
 )
@@ -141,7 +144,9 @@ def test_hard_coded_dist_suffix_is_reported(
     findings = _findings(tmp_path, release)
     assert len(findings) >= 1, findings
     assert any(suffix in finding for finding in findings), findings
-    assert any('hard-code a distribution suffix' in finding for finding in findings), findings
+    assert any(
+        'hard-code a distribution suffix' in finding for finding in findings
+    ), findings
 
 
 def test_traditional_fedora_form_has_no_dist_suffix(tmp_path: Path) -> None:

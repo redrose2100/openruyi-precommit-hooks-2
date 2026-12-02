@@ -96,10 +96,15 @@ def test_license_with_minimal_spacing_passes(tmp_path: Path) -> None:
         pytest.param('MIT OR Apache-2.0', id='or'),
         pytest.param('MIT AND Apache-2.0', id='and'),
         pytest.param('Apache-2.0 WITH LLVM-exception', id='with'),
-        pytest.param('(GPL-2.0-or-later OR BSD-3-Clause) AND LGPL-2.1-or-later', id='nested'),
+        pytest.param(
+            '(GPL-2.0-or-later OR BSD-3-Clause) AND LGPL-2.1-or-later', id='nested',
+        ),
         pytest.param('LicenseRef-openRuyi-Public-Domain', id='license-ref'),
         pytest.param('MIT AND LicenseRef-ISO-8879', id='license-ref-and'),
-        pytest.param('GPL-1.0-or-later OR Artistic-1.0-Perl', id='perl-module'),
+        pytest.param(
+            'GPL-1.0-or-later OR Artistic-1.0-Perl',
+            id='perl-module',
+        ),
         pytest.param('CC0-1.0', id='cc0'),
         pytest.param('Unlicense', id='unlicense'),
         pytest.param('MulanPSL-2.0', id='mulanpsl'),
@@ -113,8 +118,13 @@ def test_valid_expression_passes(tmp_path: Path, value: str) -> None:
 @pytest.mark.parametrize(
     'value',
     [
-        pytest.param('Apache-2.0 AND (Apache-2.0 WITH LLVM-exception OR NCSA)', id='duplicate-leaf'),
-        pytest.param('LGPL-2.1-or-later AND LGPL-2.1-or-later WITH GCC-exception-2.0', id='duplicate-with-exception'),
+        pytest.param(
+            'Apache-2.0 AND (Apache-2.0 WITH LLVM-exception OR NCSA)', id='duplicate-leaf',
+        ),
+        pytest.param(
+            'LGPL-2.1-or-later AND LGPL-2.1-or-later WITH GCC-exception-2.0',
+            id='duplicate-with-exception',
+        ),
         pytest.param('MIT AND MIT AND MIT', id='triple-duplicate'),
     ],
 )
@@ -132,16 +142,44 @@ def test_duplicate_terms_pass(tmp_path: Path, value: str) -> None:
 @pytest.mark.parametrize(
     ('value', 'expected'),
     [
-        pytest.param('BSD and MIT', '"and" must be upper case', id='lower-and'),
-        pytest.param('MIT or Apache-2.0', '"or" must be upper case', id='lower-or'),
-        pytest.param('GPL with additional restrictions', '"with" must be upper case', id='lower-with'),
-        pytest.param('MIT, BSD-3-Clause', 'use AND / OR instead of ","', id='comma'),
-        pytest.param('(MIT OR Apache-2.0', 'unbalanced "("', id='unbalanced-open'),
-        pytest.param('MIT OR Apache-2.0)', 'unexpected ")"', id='unbalanced-close'),
-        pytest.param('MIT AND', 'must be followed by a license identifier', id='dangling-and'),
-        pytest.param('MIT OR', 'must be followed by a license identifier', id='dangling-or'),
-        pytest.param('MIT AND Apache-2.0 WITH', 'must be followed by an SPDX exception identifier', id='dangling-with'),
-        pytest.param('LGPL-2.1-or-later BSD-3-Clause', 'missing AND / OR before "BSD-3-Clause"', id='missing-operator'),
+        pytest.param(
+            'BSD and MIT', '"and" must be upper case',
+            id='lower-and',
+        ),
+        pytest.param(
+            'MIT or Apache-2.0',
+            '"or" must be upper case', id='lower-or',
+        ),
+        pytest.param(
+            'GPL with additional restrictions',
+            '"with" must be upper case', id='lower-with',
+        ),
+        pytest.param(
+            'MIT, BSD-3-Clause',
+            'use AND / OR instead of ","', id='comma',
+        ),
+        pytest.param(
+            '(MIT OR Apache-2.0',
+            'unbalanced "("', id='unbalanced-open',
+        ),
+        pytest.param(
+            'MIT OR Apache-2.0)', 'unexpected ")"',
+            id='unbalanced-close',
+        ),
+        pytest.param(
+            'MIT AND', 'must be followed by a license identifier', id='dangling-and',
+        ),
+        pytest.param(
+            'MIT OR', 'must be followed by a license identifier', id='dangling-or',
+        ),
+        pytest.param(
+            'MIT AND Apache-2.0 WITH',
+            'must be followed by an SPDX exception identifier', id='dangling-with',
+        ),
+        pytest.param(
+            'LGPL-2.1-or-later BSD-3-Clause',
+            'missing AND / OR before "BSD-3-Clause"', id='missing-operator',
+        ),
     ],
 )
 def test_syntax_error_is_reported(

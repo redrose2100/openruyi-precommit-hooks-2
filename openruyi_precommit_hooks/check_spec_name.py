@@ -73,6 +73,9 @@ import urllib.parse
 import urllib.request
 from collections.abc import Sequence
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import read_lines
+
 
 # Matches a top-level "Name: value" line, including an empty value. Applied
 # per line, never to the whole file: a non-MULTILINE search over the full text
@@ -149,17 +152,6 @@ _GITHUB_HOST = 'github.com'
 
 
 # --- offline upstream evidence (N8 and N9) ---------------------------------
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
 
 
 def _find_name(lines: list[str]) -> tuple[str | None, int | None]:
@@ -392,7 +384,7 @@ def _upstream_answer(
     filename: str,
 ) -> tuple[str, int, list[str], str] | str:
     """Return ``(name, line, sources, version)``, or the error to report."""
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return error
     assert lines is not None
@@ -595,7 +587,7 @@ def _check_spec_name_ext(
     check_upstream_case: bool = True,
 ) -> list[str]:
     """Run every checkpoint and return the findings for ``filename``."""
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -603,7 +595,7 @@ def _check_spec_name_ext(
     value, line = _find_name(lines)
     errors = _check_present(value, line)
     if value is None or not value or line is None:
-        return _dedup([f'{filename}: {msg}' for msg in errors])
+        return dedup_messages([f'{filename}: {msg}' for msg in errors])
 
     macros = _collect_macros(lines)
     resolved = _resolve(value, value, macros)
@@ -638,7 +630,7 @@ def _check_spec_name_ext(
         if check_separator:
             messages.extend(_check_underscore(resolved, line))
 
-    return _dedup([f'{filename}: {msg}' for msg in messages])
+    return dedup_messages([f'{filename}: {msg}' for msg in messages])
 
 
 def _check_spec_name(filename: str) -> list[str]:
@@ -646,19 +638,7 @@ def _check_spec_name(filename: str) -> list[str]:
     return _check_spec_name_ext(filename)
 
 
-def _dedup(errors: list[str]) -> list[str]:
-    """Drop repeated findings while preserving their order."""
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
 # --- opt-in online verification (never part of the hook) --------------------
-
 _HTTP_TIMEOUT = 10.0
 _USER_AGENT = 'openruyi-precommit-hooks check-spec-name'
 

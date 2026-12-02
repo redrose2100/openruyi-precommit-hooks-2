@@ -66,6 +66,10 @@ import argparse
 import re
 from collections.abc import Sequence
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import KNOWN_SECTIONS
+from openruyi_precommit_hooks._specfile import read_lines
+
 # One source declaration: (name as written, value, source index or None,
 # 1-based line). The index is None for a name that only looks like a
 # source field, such as "SourceX", which S8 reports but the index checks
@@ -82,31 +86,6 @@ _RE_FIELD = re.compile(r'^([A-Za-z]\w*)\s*:\s*(.*)$')
 # from ending the main field block.
 _RE_SECTION = re.compile(r'^%([a-z]\w*)\b')
 
-# The closed set of real RPM sections, mirroring check-spec-basic-fields.
-KNOWN_SECTIONS: frozenset[str] = frozenset({
-    '%description',
-    '%package',
-    '%prep',
-    '%conf',
-    '%build',
-    '%install',
-    '%check',
-    '%clean',
-    '%files',
-    '%changelog',
-    '%pre',
-    '%post',
-    '%preun',
-    '%postun',
-    '%pretrans',
-    '%posttrans',
-    '%triggerprein',
-    '%triggerin',
-    '%triggerun',
-    '%triggerpostun',
-    '%verifyscript',
-    '%generate_buildrequires',
-})
 
 # The comment that marks a source as fetched over the network.
 _RE_REMOTE_ASSET = re.compile(r'^#!RemoteAsset\s*:?\s*(.*)$')
@@ -156,27 +135,6 @@ _URL_PREFIX = '%{url}'
 
 # The only SourceForge host that serves a direct file download.
 SOURCEFORGE_HOST = 'downloads.sourceforge.net'
-
-
-def _dedup(errors: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
 
 
 def _main_block_end(lines: list[str]) -> int:
@@ -737,7 +695,7 @@ def _check_spec_source_ext(
     check_index_sequence: bool = True,
     check_googlesource: bool = True,
 ) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -779,7 +737,7 @@ def _check_spec_source_ext(
     if check_googlesource:
         errors.extend(_check_googlesource(lines, sources, url_field))
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def _check_spec_source(filename: str) -> list[str]:

@@ -37,6 +37,10 @@ import argparse
 import re
 from collections.abc import Sequence
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import KNOWN_SECTIONS
+from openruyi_precommit_hooks._specfile import read_lines
+
 
 # The placeholder a spec writes when no meaningful upstream URL exists. The
 # "# URL:" prefix is part of the documented form and must be preserved.
@@ -57,32 +61,6 @@ _RE_PLACEHOLDER = re.compile(r'^\s*#\s*([A-Za-z]\w*)\s*:\s*(.*)$')
 # "%global", "%define" and "%if" from ending the main field block.
 _RE_SECTION = re.compile(r'^%([a-z]\w*)\b')
 
-# The closed set of real RPM sections, mirroring check-spec-basic-fields.
-# Anything else that starts with "%" is a macro invocation.
-KNOWN_SECTIONS: frozenset[str] = frozenset({
-    '%description',
-    '%package',
-    '%prep',
-    '%conf',
-    '%build',
-    '%install',
-    '%check',
-    '%clean',
-    '%files',
-    '%changelog',
-    '%pre',
-    '%post',
-    '%preun',
-    '%postun',
-    '%pretrans',
-    '%posttrans',
-    '%triggerprein',
-    '%triggerin',
-    '%triggerun',
-    '%triggerpostun',
-    '%verifyscript',
-    '%generate_buildrequires',
-})
 
 # An absolute URL: a scheme, "://", then a host that stops at the first
 # path, query, fragment or space character. The host must be followed by one
@@ -98,27 +76,6 @@ _RE_PCT_ESCAPE = re.compile(r'%[0-9A-Fa-f]{2}')
 # ("# URL: https://example.org/foo") is a disabled field, not the documented
 # placeholder, so U5 must not report it.
 _RE_LOOKS_LIKE_URL = re.compile(r'^[A-Za-z][A-Za-z0-9+.\-]*://|^%')
-
-
-def _dedup(errors: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
 
 
 def _find_urls(lines: list[str]) -> list[tuple[str, str, int]]:
@@ -275,7 +232,7 @@ def _check_spec_url_ext(
     *,
     check_field_case: bool = True,
 ) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -293,7 +250,7 @@ def _check_spec_url_ext(
     for _, value, line in urls:
         errors.extend(_check_value(value, line))
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def _check_spec_url(filename: str) -> list[str]:

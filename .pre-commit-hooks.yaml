@@ -4,8 +4,6 @@
   entry: check-spec-header
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-basic-fields
   name: check-spec-basic-fields
@@ -19,8 +17,6 @@
   entry: check-spec-basic-fields
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-epoch
   name: check-spec-epoch
@@ -33,8 +29,6 @@
   entry: check-spec-epoch
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-files
   name: check-spec-files
@@ -49,8 +43,6 @@
   entry: check-spec-files
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-name
   name: check-spec-name
@@ -58,8 +50,6 @@
   entry: check-spec-name
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-version
   name: check-spec-version
@@ -67,8 +57,6 @@
   entry: check-spec-version
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-release
   name: check-spec-release
@@ -80,8 +68,6 @@
   entry: check-spec-release
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-summary
   name: check-spec-summary
@@ -92,8 +78,6 @@
   entry: check-spec-summary
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-license
   name: check-spec-license
@@ -105,8 +89,6 @@
   entry: check-spec-license
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-url
   name: check-spec-url
@@ -119,8 +101,6 @@
   entry: check-spec-url
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-vcs
   name: check-spec-vcs
@@ -135,8 +115,6 @@
   entry: check-spec-vcs
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-source
   name: check-spec-source
@@ -155,8 +133,6 @@
   entry: check-spec-source
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-buildarch
   name: check-spec-buildarch
@@ -172,8 +148,6 @@
   entry: check-spec-buildarch
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-buildsystem
   name: check-spec-buildsystem
@@ -192,8 +166,6 @@
   entry: check-spec-buildsystem
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-buildoption
   name: check-spec-buildoption
@@ -211,8 +183,6 @@
   entry: check-spec-buildoption
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-buildrequires
   name: check-spec-buildrequires
@@ -231,8 +201,6 @@
   entry: check-spec-buildrequires
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-requires
   name: check-spec-requires
@@ -252,8 +220,6 @@
   entry: check-spec-requires
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-patch-patchlist
   name: check-spec-patch-patchlist
@@ -272,8 +238,6 @@
   entry: check-spec-patch-patchlist
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-subpackaging
   name: check-spec-subpackaging
@@ -294,8 +258,6 @@
   entry: check-spec-subpackaging
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-script
   name: check-spec-script
@@ -313,8 +275,6 @@
   entry: check-spec-script
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 - id: check-spec-condition-build
   name: check-spec-condition-build
   description: >-
@@ -327,8 +287,6 @@
   entry: check-spec-condition-build
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-build-autotools
   name: check-spec-build-autotools
@@ -341,8 +299,6 @@
   entry: check-spec-build-autotools
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-build-cmake
   name: check-spec-build-cmake
@@ -356,8 +312,6 @@
   entry: check-spec-build-cmake
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-build-go
   name: check-spec-build-go
@@ -370,8 +324,6 @@
   entry: check-spec-build-go
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-build-meson
   name: check-spec-build-meson
@@ -385,8 +337,6 @@
   entry: check-spec-build-meson
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-build-perl
   name: check-spec-build-perl
@@ -399,8 +349,6 @@
   entry: check-spec-build-perl
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-build-pyproject
   name: check-spec-build-pyproject
@@ -416,8 +364,6 @@
   entry: check-spec-build-pyproject
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-build-rust
   name: check-spec-build-rust
@@ -432,8 +378,6 @@
   entry: check-spec-build-rust
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-programming-golang
   name: check-spec-programming-golang
@@ -455,8 +399,6 @@
   entry: check-spec-programming-golang
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-programming-perl
   name: Check the Perl language packaging guideline
@@ -475,8 +417,6 @@
   entry: check-spec-programming-perl
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-programming-python
   name: Check the Python language packaging guideline
@@ -496,8 +436,6 @@
   entry: check-spec-programming-python
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-programming-rust
   name: Check the Rust language packaging guideline
@@ -522,8 +460,6 @@
   entry: check-spec-programming-rust
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-fonts
   name: Check the font packaging guideline
@@ -548,8 +484,6 @@
   entry: check-spec-fonts
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-lang-pack
   name: Check the language pack packaging guideline
@@ -564,8 +498,6 @@
   entry: check-spec-lang-pack
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-alternatives
   name: check-spec-alternatives
@@ -581,8 +513,6 @@
   entry: check-spec-alternatives
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-path-macros
   name: check-spec-path-macros
@@ -597,8 +527,6 @@
   entry: check-spec-path-macros
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-english-text
   name: check-spec-english-text
@@ -612,8 +540,6 @@
   entry: check-spec-english-text
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
 
 - id: check-spec-formatting
   name: check-spec-formatting
@@ -625,5 +551,3 @@
   entry: check-spec-formatting
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true

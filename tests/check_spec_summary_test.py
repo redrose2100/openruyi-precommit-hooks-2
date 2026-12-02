@@ -91,8 +91,14 @@ def test_whitespace_only_summary_is_reported(tmp_path: Path) -> None:
     [
         pytest.param('Example package.', 'single period', id='single-period'),
         pytest.param('Example package..', 'double period', id='double-period'),
-        pytest.param('Example package. ', 'period before trailing space', id='period-before-space'),
-        pytest.param('Example package. \t', 'period before tab', id='period-before-tab'),
+        pytest.param(
+            'Example package. ',
+            'period before trailing space', id='period-before-space',
+        ),
+        pytest.param(
+            'Example package. \t', 'period before tab',
+            id='period-before-tab',
+        ),
     ],
 )
 def test_trailing_period_is_reported(
@@ -117,7 +123,10 @@ def test_internal_period_passes(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ('summary', 'reason'),
     [
-        pytest.param('\u793a\u4f8b\u8f6f\u4ef6\u5305', 'simplified chinese', id='chinese'),
+        pytest.param(
+            '\u793a\u4f8b\u8f6f\u4ef6\u5305',
+            'simplified chinese', id='chinese',
+        ),
         pytest.param('Example パッケージ', 'japanese kana', id='japanese'),
         pytest.param('Пример пакета', 'cyrillic', id='cyrillic'),
         pytest.param('Exemple de démo', 'accented latin', id='accented-latin'),
@@ -163,7 +172,10 @@ def test_subpackage_summary_is_checked(tmp_path: Path) -> None:
         'Summary:        \u5f00\u53d1\u5de5\u5177\u5305.\n'
     )
     path = _write(tmp_path, 'x.spec', content)
-    errors = [err.split('x.spec: ', 1)[-1] for err in _check_spec_summary(path)]
+    errors = [
+        err.split('x.spec: ', 1)[-1]
+        for err in _check_spec_summary(path)
+    ]
     assert len(errors) == 2, errors
     assert any('contains non-ASCII characters' in e for e in errors), errors
     assert any('must not end with a period' in e for e in errors), errors
@@ -180,7 +192,10 @@ def test_multiple_summaries_are_all_checked(tmp_path: Path) -> None:
         'Summary:        Development files\n'
     )
     path = _write(tmp_path, 'x.spec', content)
-    errors = [err.split('x.spec: ', 1)[-1] for err in _check_spec_summary(path)]
+    errors = [
+        err.split('x.spec: ', 1)[-1]
+        for err in _check_spec_summary(path)
+    ]
     assert len(errors) == 1, errors
     assert 'must not end with a period' in errors[0], errors
 
@@ -202,7 +217,10 @@ def test_summary_value_with_trailing_space_is_checked(tmp_path: Path) -> None:
     # ending with a period.
     content = 'Name:           foo\nVersion:        1.0\nSummary:        Example package. \n'
     path = _write(tmp_path, 'x.spec', content)
-    errors = [err.split('x.spec: ', 1)[-1] for err in _check_spec_summary(path)]
+    errors = [
+        err.split('x.spec: ', 1)[-1]
+        for err in _check_spec_summary(path)
+    ]
     assert len(errors) == 1, errors
     assert 'must not end with a period' in errors[0], errors
 

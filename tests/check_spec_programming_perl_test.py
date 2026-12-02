@@ -295,7 +295,9 @@ def test_name_without_perl_prefix_is_reported(tmp_path: Path) -> None:
 def test_name_is_not_judged_without_a_metacpan_distribution(
     tmp_path: Path,
 ) -> None:
-    content = NON_CPAN_SPEC.replace('Name:           po4a', 'Name:           p04a')
+    content = NON_CPAN_SPEC.replace(
+        'Name:           po4a', 'Name:           p04a',
+    )
     assert CHECK(_write(tmp_path, content)) == []
 
 

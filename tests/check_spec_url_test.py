@@ -64,7 +64,11 @@ def test_main_returns_zero_on_clean_file(tmp_path: Path) -> None:
 
 
 def test_main_returns_one_on_violation(tmp_path: Path) -> None:
-    path = _write(tmp_path, 'bad.spec', _spec('Url:            https://example.org/foo'))
+    path = _write(
+        tmp_path, 'bad.spec', _spec(
+            'Url:            https://example.org/foo',
+        ),
+    )
     assert main([path]) == 1
 
 

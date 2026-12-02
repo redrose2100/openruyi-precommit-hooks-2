@@ -67,6 +67,9 @@ import re
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import read_lines
+
 # The words that open a section. A %find_lang call and a %files -f header
 # reuse macro syntax, so only a word from this list starts a new section and
 # every other %-line stays in the body it belongs to.
@@ -114,23 +117,6 @@ class _Spec(NamedTuple):
     macros: dict[str, str]
     sections: list[_Section]
     lines: list[str]
-
-
-def _dedup(errors: list[str]) -> list[str]:
-    seen: dict[str, None] = {}
-    for err in errors:
-        seen.setdefault(err, None)
-    return list(seen)
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    try:
-        with open(filename, encoding='utf-8') as handle:
-            return handle.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
 
 
 def _definitions(lines: Sequence[str]) -> dict[str, str]:
@@ -347,7 +333,7 @@ def _check_spec_lang_pack_ext(
     check_rationale: bool = True,
     check_lang_source: bool = True,
 ) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -368,7 +354,7 @@ def _check_spec_lang_pack_ext(
     if check_lang_source:
         errors.extend(_check_lang_source(spec))
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def _check_spec_lang_pack(filename: str) -> list[str]:

@@ -42,6 +42,9 @@ import argparse
 import re
 from collections.abc import Sequence
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import read_lines
+
 
 # Matches a top-level "Version: value" line, including an empty value. Applied
 # per line, never to the whole file: a non-MULTILINE search over the full text
@@ -71,27 +74,6 @@ _RE_SNAPSHOT = re.compile(r'^[a-z]+[0-9]{8}\.[0-9A-Za-z]{7,40}$')
 # they are each reported by their own checkpoint (V2 and V3), so V6 only
 # fires for the characters none of the other checkpoints covers.
 _RE_INVALID_CHAR = re.compile(r'[^A-Za-z0-9.+~\-_]')
-
-
-def _dedup(errors: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
 
 
 def _find_version(
@@ -226,7 +208,7 @@ def _check_chars(value: str, line: int) -> list[str]:
 
 
 def _check_spec_version(filename: str) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -236,7 +218,7 @@ def _check_spec_version(filename: str) -> list[str]:
     errors: list[str] = []
     errors.extend(_check_present(value, line))
     if value is None or not value or line is None:
-        return _dedup(errors)
+        return dedup_messages(errors)
 
     if not _is_macro_valued(value):
         errors.extend(_check_hyphen(value, line))
@@ -245,7 +227,7 @@ def _check_spec_version(filename: str) -> list[str]:
         errors.extend(_check_snapshot(value, line))
         errors.extend(_check_chars(value, line))
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def main(argv: Sequence[str] | None = None) -> int:

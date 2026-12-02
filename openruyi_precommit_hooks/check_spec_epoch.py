@@ -33,67 +33,23 @@ import argparse
 import re
 from collections.abc import Sequence
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import KNOWN_SECTIONS
+from openruyi_precommit_hooks._specfile import RE_SECTION
+from openruyi_precommit_hooks._specfile import read_lines
+
 
 # Any top-level "Field: value" line.
 RE_FIELD = re.compile(r'^([A-Za-z]\w*)\s*:\s*(.*)$')
 
-# A section header. The closed whitelist keeps macro invocations such as
-# "%global" and "%if" from ending the field block.
-RE_SECTION = re.compile(r'^%([a-z]\w*)\b')
 
 # A macro reference. A value that holds one cannot be resolved without
 # expanding the spec.
 RE_MACRO = re.compile(r'%\{[^}]*\}')
 
-# The closed set of real RPM sections, mirroring check-spec-basic-fields.
-KNOWN_SECTIONS: frozenset[str] = frozenset({
-    '%description',
-    '%package',
-    '%prep',
-    '%conf',
-    '%build',
-    '%install',
-    '%check',
-    '%clean',
-    '%files',
-    '%changelog',
-    '%pre',
-    '%post',
-    '%preun',
-    '%postun',
-    '%pretrans',
-    '%posttrans',
-    '%triggerprein',
-    '%triggerin',
-    '%triggerun',
-    '%triggerpostun',
-    '%verifyscript',
-    '%generate_buildrequires',
-})
 
 _BLOCK_SECTION = '%package'
 _FIELD_NAME = 'epoch'
-
-
-def _dedup(errors: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
 
 
 def _is_section(line: str) -> str | None:
@@ -172,7 +128,7 @@ def _check_spec_epoch_ext(
     check_zero: bool = True,
 ) -> list[str]:
     """Run the checkpoints of this rule against one spec file."""
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -187,7 +143,7 @@ def _check_spec_epoch_ext(
         if check_zero:
             errors.extend(_check_zero(value, line))
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def _check_spec_epoch(filename: str) -> list[str]:

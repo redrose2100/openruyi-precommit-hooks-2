@@ -33,7 +33,9 @@ def _write(tmp_path: Path, name: str, content: str) -> str:
 
 
 def test_valid_spec_passes(tmp_path: Path) -> None:
-    assert _check_spec_basic_fields(_write(tmp_path, 'ok.spec', VALID_SPEC)) == []
+    assert _check_spec_basic_fields(
+        _write(tmp_path, 'ok.spec', VALID_SPEC),
+    ) == []
 
 
 # --- checkpoint 1: required fields ------------------------------------------
@@ -108,8 +110,12 @@ def test_missing_multiple_sections_are_all_reported(tmp_path: Path) -> None:
         'An example package.\n'
     )
     errors = _check_spec_basic_fields(_write(tmp_path, 'x.spec', content))
-    assert any('missing required section "%files"' in err for err in errors), errors
-    assert any('missing required section "%changelog"' in err for err in errors), errors
+    assert any(
+        'missing required section "%files"' in err for err in errors
+    ), errors
+    assert any(
+        'missing required section "%changelog"' in err for err in errors
+    ), errors
 
 
 # --- checkpoint 3: section order --------------------------------------------
@@ -238,7 +244,9 @@ def test_missing_blank_line_between_sections(
 
 
 def test_sections_separated_by_blank_line_passes(tmp_path: Path) -> None:
-    assert _check_spec_basic_fields(_write(tmp_path, 'ok.spec', VALID_SPEC)) == []
+    assert _check_spec_basic_fields(
+        _write(tmp_path, 'ok.spec', VALID_SPEC),
+    ) == []
 
 
 def test_same_name_adjacent_sections_are_allowed(tmp_path: Path) -> None:
@@ -438,7 +446,9 @@ An example package.
 %autochangelog
 """
     errors = _check_spec_basic_fields(_write(tmp_path, 'x.spec', content))
-    assert any('missing required section "%files"' in err for err in errors), errors
+    assert any(
+        'missing required section "%files"' in err for err in errors
+    ), errors
 
 
 def test_no_blank_line_required_between_macro_provided_sections(
@@ -977,7 +987,9 @@ def test_errors_are_prefixed_and_deduplicated(tmp_path: Path) -> None:
 def test_empty_main_description_is_reported(tmp_path: Path) -> None:
     content = VALID_SPEC.replace('An example package.\n', '')
     errors = _check_spec_basic_fields(_write(tmp_path, 'x.spec', content))
-    assert any('%description (line' in err and 'is empty' in err for err in errors), errors
+    assert any(
+        '%description (line' in err and 'is empty' in err for err in errors
+    ), errors
 
 
 def test_missing_main_description_is_not_reported_twice(
@@ -988,7 +1000,9 @@ def test_missing_main_description_is_not_reported_twice(
         '',
     )
     errors = _check_spec_basic_fields(_write(tmp_path, 'x.spec', content))
-    assert sum('missing required section "%description"' in err for err in errors) == 1, errors
+    assert sum(
+        'missing required section "%description"' in err for err in errors
+    ) == 1, errors
     assert not any('is empty' in err for err in errors), errors
 
 
@@ -1015,7 +1029,9 @@ Summary:        Development files
 %autochangelog
 """
     errors = _check_spec_basic_fields(_write(tmp_path, 'x.spec', content))
-    assert any('subpackage foo-devel' in err and 'has no %description' in err for err in errors), errors
+    assert any(
+        'subpackage foo-devel' in err and 'has no %description' in err for err in errors
+    ), errors
 
 
 def test_subpackage_description_passes(tmp_path: Path) -> None:
@@ -1094,7 +1110,9 @@ Summary:        Development files
 %autochangelog
 """
     errors = _check_spec_basic_fields(_write(tmp_path, 'x.spec', content))
-    assert any('subpackage foo-devel' in err and 'is empty' in err for err in errors), errors
+    assert any(
+        'subpackage foo-devel' in err and 'is empty' in err for err in errors
+    ), errors
 
 
 def test_conditional_subpackage_without_description_passes(

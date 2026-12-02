@@ -96,16 +96,16 @@ import re
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import read_lines
+from openruyi_precommit_hooks._specfile import section_header
+
 
 # Any top-level "Field: value" line. A trailing parenthesised argument such
 # as the stage of "BuildOption(build):" belongs to the field name rather
 # than to the value, so the group is matched and dropped.
 RE_FIELD = re.compile(r'^([A-Za-z]\w*)(?:\(([^)]*)\))?\s*:\s*(.*)$')
 
-# A section header, together with everything that follows the section name
-# on the same line. For "%install" the remainder is empty; for "%install -a"
-# it is "-a".
-RE_SECTION = re.compile(r'^%([a-z]\w*)\b(.*)$')
 
 # The field that switches the requirement on, and the field that satisfies
 # it. Both are matched loosely so a misspelling reported by the dedicated
@@ -120,34 +120,6 @@ RE_OPERATOR = re.compile(r'^(?:<=|>=|=|<|>)$')
 # The two keywords that join two dependency names into one clause.
 _JOINERS = frozenset({'with', 'without'})
 
-# The closed set of real RPM sections, mirroring check-spec-basic-fields.
-# Anything else that starts with "%" is a macro invocation (%license, %doc,
-# %systemd_post, %autochangelog, ...) and must never be mistaken for a
-# section.
-KNOWN_SECTIONS: frozenset[str] = frozenset({
-    '%description',
-    '%package',
-    '%prep',
-    '%conf',
-    '%build',
-    '%install',
-    '%check',
-    '%clean',
-    '%files',
-    '%changelog',
-    '%pre',
-    '%post',
-    '%preun',
-    '%postun',
-    '%pretrans',
-    '%posttrans',
-    '%triggerprein',
-    '%triggerin',
-    '%triggerun',
-    '%triggerpostun',
-    '%verifyscript',
-    '%generate_buildrequires',
-})
 
 # The two build systems this rule covers. The names are spelled exactly as
 # the page spells them.
@@ -193,38 +165,6 @@ class _Section(NamedTuple):
     body: list[tuple[int, str]]
 
 
-def _dedup(errors: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
-
-
-def _section_of(line: str) -> tuple[str, str] | None:
-    """Return ``(section name, suffix)`` for a known section header."""
-    match = RE_SECTION.match(line)
-    if match is None:
-        return None
-    name = '%' + match.group(1)
-    if name not in KNOWN_SECTIONS:
-        return None
-    return name, match.group(2).strip()
-
-
 def _macro_depth_after(line: str, depth: int) -> int:
     """Return the macro nesting depth after consuming one line."""
     depth += line.count('{') - line.count('}')
@@ -249,7 +189,7 @@ def _blocks_of(lines: list[str]) -> list[_Block]:
         if macro_depth > 0:
             macro_depth = _macro_depth_after(line, macro_depth)
             continue
-        if _section_of(line) is not None:
+        if section_header(line) is not None:
             raw.append(fields)
             fields = []
             continue
@@ -348,7 +288,7 @@ def _sections_of(lines: Sequence[str]) -> list[_Section]:
     body: list[tuple[int, str]] = []
 
     for index, line in enumerate(lines, 1):
-        header = _section_of(line)
+        header = section_header(line)
         if header is not None:
             if current is not None:
                 found.append(current._replace(body=body))
@@ -465,7 +405,7 @@ def _check_spec_build_rust_ext(
     check_macros_package: bool = True,
     check_toolchain: bool = True,
 ) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -494,7 +434,7 @@ def _check_spec_build_rust_ext(
         if check_toolchain:
             errors.extend(_check_toolchain(systems, declared))
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def _check_spec_build_rust(filename: str) -> list[str]:

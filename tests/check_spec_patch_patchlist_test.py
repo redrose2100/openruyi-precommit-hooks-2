@@ -590,7 +590,10 @@ def test_five_digit_prefix_is_read_as_its_first_four_digits(
     tmp_path: Path,
 ) -> None:
     """Only the first four digits are the type prefix, so this is compliant."""
-    filename = _write(tmp_path, 'foo.spec', _spec_with_patch('12345-fix.patch'))
+    filename = _write(
+        tmp_path, 'foo.spec',
+        _spec_with_patch('12345-fix.patch'),
+    )
     assert _check_spec_patch_patchlist(filename) == []
 
 
@@ -815,7 +818,10 @@ def _manual_prep(body: str) -> str:
     'body',
     [
         pytest.param('%patch0 -p1', id='patch-macro'),
-        pytest.param('patch -p1 < 0001-adjusts-tests.patch', id='patch-command'),
+        pytest.param(
+            'patch -p1 < 0001-adjusts-tests.patch',
+            id='patch-command',
+        ),
         pytest.param('git apply 0001-adjusts-tests.patch', id='git-apply'),
     ],
 )
@@ -835,7 +841,9 @@ def test_manual_patch_with_comment_before_it_passes(
     filename = _write(
         tmp_path,
         'foo.spec',
-        _manual_prep('# Upstream needs the patch before autoreconf.\n%patch0 -p1'),
+        _manual_prep(
+            '# Upstream needs the patch before autoreconf.\n%patch0 -p1',
+        ),
     )
     assert _check_spec_patch_patchlist(filename) == []
 
@@ -981,7 +989,9 @@ def test_corpus_amdsmi_prose_is_not_a_patch_name() -> None:
 def test_corpus_go_groups_comments() -> None:
     """A grouped comment above grouped entries satisfies P1."""
     errors = _check_spec_patch_patchlist(str(CORPUS / 'go' / 'go.spec'))
-    assert not any('has no comment line above' in err for err in errors), errors
+    assert not any(
+        'has no comment line above' in err for err in errors
+    ), errors
 
 
 @_corpus

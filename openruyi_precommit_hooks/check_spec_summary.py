@@ -31,6 +31,9 @@ import argparse
 import re
 from collections.abc import Sequence
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import read_lines
+
 
 # Matches a top-level "Summary: value" line, including an empty value. Applied
 # per line, never to the whole file: a non-MULTILINE search over the full text
@@ -40,27 +43,6 @@ _RE_SUMMARY = re.compile(r'^Summary\s*:\s*(.*)$')
 # A non-ASCII character: anything above U+007F. A summary that contains one
 # is not English-only (S3). ASCII punctuation is untouched by this check.
 _RE_NON_ASCII = re.compile(r'[^\x00-\x7F]')
-
-
-def _dedup(errors: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
 
 
 def _find_summaries(lines: list[str]) -> list[tuple[str, int]]:
@@ -122,7 +104,7 @@ def _is_macro_value(value: str) -> bool:
 
 
 def _check_spec_summary(filename: str) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -140,7 +122,7 @@ def _check_spec_summary(filename: str) -> list[str]:
         errors.extend(_check_no_period(value, line))
         errors.extend(_check_english(value, line))
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def main(argv: Sequence[str] | None = None) -> int:

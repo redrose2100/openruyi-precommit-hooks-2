@@ -470,7 +470,9 @@ def test_main_accepts_the_field_case_flag(tmp_path: Path) -> None:
 
 
 def test_padding_after_the_colon_is_ignored(tmp_path: Path) -> None:
-    content = _spec('VCS:                                            git:https://git.example.org/foo.git')
+    content = _spec(
+        'VCS:                                            git:https://git.example.org/foo.git',
+    )
     assert _findings(tmp_path, content) == []
 
 
@@ -523,7 +525,9 @@ def test_repeated_identical_findings_are_deduplicated(
 ) -> None:
     content = _spec('VCS:', 'VCS:')
     findings = _findings(tmp_path, content)
-    assert findings == ['VCS field (line 5) is empty', 'VCS field (line 6) is empty']
+    assert findings == [
+        'VCS field (line 5) is empty', 'VCS field (line 6) is empty',
+    ]
 
 
 # --- infrastructure ---------------------------------------------------------

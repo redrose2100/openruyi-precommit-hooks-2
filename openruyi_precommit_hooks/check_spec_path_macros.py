@@ -39,9 +39,10 @@ import shlex
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import read_lines
+from openruyi_precommit_hooks._specfile import section_of
 
-# A section header. Arguments such as "%files -f foo.lang" are ignored.
-RE_SECTION = re.compile(r'^%([a-z]\w*)\b')
 
 # A shell command boundary inside one logical spec line.
 RE_COMMAND_SEPARATOR = re.compile(r'&&|\|\||;|\|')
@@ -51,31 +52,6 @@ RE_COMMAND_SEPARATOR = re.compile(r'&&|\|\||;|\|')
 RE_OPTFLAGS = re.compile(r'%\{\??optflags\}')
 RE_LDFLAGS = re.compile(r'%\{\??build_ldflags\}')
 
-# The closed set of real RPM sections, mirroring check-spec-basic-fields.
-KNOWN_SECTIONS: frozenset[str] = frozenset({
-    '%description',
-    '%package',
-    '%prep',
-    '%conf',
-    '%build',
-    '%install',
-    '%check',
-    '%clean',
-    '%files',
-    '%changelog',
-    '%pre',
-    '%post',
-    '%preun',
-    '%postun',
-    '%pretrans',
-    '%posttrans',
-    '%triggerprein',
-    '%triggerin',
-    '%triggerun',
-    '%triggerpostun',
-    '%verifyscript',
-    '%generate_buildrequires',
-})
 
 # The sections that P1 and P2 read.
 _INSTALL_SECTION = '%install'
@@ -164,28 +140,6 @@ class _PathFinding(NamedTuple):
     macro: str
 
 
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
-
-
-def _section_of(line: str) -> str | None:
-    """Return the known section name on this line, or None."""
-    match = RE_SECTION.match(line)
-    if match is None:
-        return None
-    section = '%' + match.group(1)
-    if section in KNOWN_SECTIONS:
-        return section
-    return None
-
-
 def _logical_lines(lines: list[str]) -> list[tuple[str | None, int, str]]:
     """Return logical lines as (section, 1-based line, text).
 
@@ -199,7 +153,7 @@ def _logical_lines(lines: list[str]) -> list[tuple[str | None, int, str]]:
     start = 0
 
     for index, line in enumerate(lines):
-        current = _section_of(line)
+        current = section_of(line)
         if current is not None:
             if buffer is not None:
                 result.append((section, start, buffer))
@@ -338,16 +292,6 @@ def _compiler_findings(
     return errors
 
 
-def _dedup(errors: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
 def _check_spec_path_macros_ext(
     filename: str,
     *,
@@ -355,7 +299,7 @@ def _check_spec_path_macros_ext(
     check_install: bool = True,
     check_compiler: bool = False,
 ) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -376,7 +320,7 @@ def _check_spec_path_macros_ext(
             )
     if check_compiler:
         errors.extend(_compiler_findings(logical))
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def _check_spec_path_macros(filename: str) -> list[str]:

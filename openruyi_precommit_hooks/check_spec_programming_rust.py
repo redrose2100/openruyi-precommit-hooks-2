@@ -140,9 +140,12 @@ from __future__ import annotations
 import argparse
 import os
 import re
-from collections.abc import Iterable
 from collections.abc import Sequence
 from typing import NamedTuple
+
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import read_lines
+from openruyi_precommit_hooks._specfile import section_of
 
 
 # Any top-level "Field: value" line. A trailing parenthesised argument such
@@ -150,9 +153,6 @@ from typing import NamedTuple
 # than to the value, so the group is matched and dropped.
 RE_FIELD = re.compile(r'^([A-Za-z]\w*)(?:\(([^)]*)\))?\s*:\s*(.*)$')
 
-# A section header, together with everything that follows the section name
-# on the same line.
-RE_SECTION = re.compile(r'^%([a-z]\w*)\b(.*)$')
 
 # A macro definition at the top of the spec.
 RE_DEFINE = re.compile(r'^%(?:define|global)\s+(\w+)\s+(.*)$')
@@ -165,33 +165,6 @@ RE_BUILD_REQUIRES = re.compile(r'^build-?requires?$', re.IGNORECASE)
 RE_REQUIRES = re.compile(r'^requires?$', re.IGNORECASE)
 RE_PROVIDES = re.compile(r'^provides?$', re.IGNORECASE)
 
-# The closed set of real RPM sections, mirroring check-spec-basic-fields.
-# Anything else that starts with "%" is a macro invocation (%license, %doc,
-# %autochangelog, ...) and must never be mistaken for a section.
-KNOWN_SECTIONS: frozenset[str] = frozenset({
-    '%description',
-    '%package',
-    '%prep',
-    '%conf',
-    '%build',
-    '%install',
-    '%check',
-    '%clean',
-    '%files',
-    '%changelog',
-    '%pre',
-    '%post',
-    '%preun',
-    '%postun',
-    '%pretrans',
-    '%posttrans',
-    '%triggerprein',
-    '%triggerin',
-    '%triggerun',
-    '%triggerpostun',
-    '%verifyscript',
-    '%generate_buildrequires',
-})
 
 # The build systems this rule covers, spelled as the page spells them.
 RUSTCRATES = 'rustcrates'
@@ -280,42 +253,10 @@ class _Analysis(NamedTuple):
     text: str
 
 
-def _dedup(errors: Iterable[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
-
-
 def _macro_depth_after(line: str, depth: int) -> int:
     """Return the macro nesting depth after consuming one line."""
     depth += line.count('{') - line.count('}')
     return depth if depth > 0 else 0
-
-
-def _section_of(line: str) -> str | None:
-    """Return the known section name on this line, or None."""
-    match = RE_SECTION.match(line)
-    if match is None:
-        return None
-    name = '%' + match.group(1)
-    if name not in KNOWN_SECTIONS:
-        return None
-    return name
 
 
 def _definitions(lines: Sequence[str]) -> dict[str, _Macro]:
@@ -399,7 +340,7 @@ def _blocks_of(lines: Sequence[str]) -> list[_Block]:
         if macro_depth > 0:
             macro_depth = _macro_depth_after(line, macro_depth)
             continue
-        if _section_of(line) is not None:
+        if section_of(line) is not None:
             raw.append(fields)
             fields = []
             continue
@@ -850,7 +791,7 @@ def _check_spec_programming_rust_ext(
     check_provider_capability: bool = True,
     check_provider_cargo_toml: bool = True,
 ) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -893,7 +834,7 @@ def _check_spec_programming_rust_ext(
     if check_pyproject_toolchain:
         errors.extend(_check_pyproject_toolchain(analysis, systems))
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def _check_spec_programming_rust(filename: str) -> list[str]:

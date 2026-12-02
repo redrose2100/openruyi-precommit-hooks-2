@@ -78,6 +78,11 @@ import re
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import KNOWN_SECTIONS
+from openruyi_precommit_hooks._specfile import RE_SECTION
+from openruyi_precommit_hooks._specfile import read_lines
+
 
 # Any top-level "Field: value" line. The name is captured verbatim so that
 # R1 can see the spelling the packager used. A trailing parenthesised
@@ -86,10 +91,6 @@ from typing import NamedTuple
 # "Requires(post):", so the group is matched and dropped.
 RE_FIELD = re.compile(r'^([A-Za-z]\w*)(?:\([^)]*\))?\s*:\s*(.*)$')
 
-# A section header. Section arguments ("%pre -n foo", "%prep -a") are
-# ignored. The closed whitelist below keeps macro invocations such as
-# "%global" from ending a field block.
-RE_SECTION = re.compile(r'^%([a-z]\w*)\b')
 
 # A conditional branch or its terminator. A field may exist on one branch
 # only, so a repeated dependency is legitimate here and R4 stays silent
@@ -127,34 +128,6 @@ RE_PKGCONFIG = re.compile(r'^pkgconfig\((.*)\)$', re.IGNORECASE)
 # The suffix of an RPM development subpackage.
 _DEVEL_SUFFIX = '-devel'
 
-# The closed set of real RPM sections, mirroring check-spec-basic-fields.
-# Anything else that starts with "%" is a macro invocation (%license, %doc,
-# %systemd_post, %autochangelog, ...) and must never be mistaken for a
-# section.
-KNOWN_SECTIONS: frozenset[str] = frozenset({
-    '%description',
-    '%package',
-    '%prep',
-    '%conf',
-    '%build',
-    '%install',
-    '%check',
-    '%clean',
-    '%files',
-    '%changelog',
-    '%pre',
-    '%post',
-    '%preun',
-    '%postun',
-    '%pretrans',
-    '%posttrans',
-    '%triggerprein',
-    '%triggerin',
-    '%triggerun',
-    '%triggerpostun',
-    '%verifyscript',
-    '%generate_buildrequires',
-})
 
 # The section that opens a new field block.
 _BLOCK_SECTION = '%package'
@@ -188,27 +161,6 @@ class _Block(NamedTuple):
     end: int
     conditional: bool
     fields: list[tuple[str, str, int]]
-
-
-def _dedup(errors: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
 
 
 def _is_section(line: str) -> str | None:
@@ -540,7 +492,7 @@ def _check_spec_buildrequires_ext(
     check_position: bool = True,
     check_pkgconfig: bool = True,
 ) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -567,7 +519,7 @@ def _check_spec_buildrequires_ext(
     if check_position:
         errors.extend(_check_outside_block(lines))
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def _check_spec_buildrequires(filename: str) -> list[str]:

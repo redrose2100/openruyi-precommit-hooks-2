@@ -142,7 +142,9 @@ def test_missing_both_dependencies_is_two_findings(tmp_path: Path) -> None:
 
 
 def test_versioned_dependency_is_accepted(tmp_path: Path) -> None:
-    content = CLEAN_SPEC.replace('BuildRequires:  go\n', 'BuildRequires:  go >= 1.26.8\n')
+    content = CLEAN_SPEC.replace(
+        'BuildRequires:  go\n', 'BuildRequires:  go >= 1.26.8\n',
+    )
     assert _check_spec_build_go(_write(tmp_path, content)) == []
 
 

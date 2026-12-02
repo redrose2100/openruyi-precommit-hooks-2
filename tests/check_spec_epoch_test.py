@@ -158,7 +158,10 @@ Epoch:          1
 Tools.
 """
     path = _write(tmp_path, 'x.spec', content)
-    findings = [err.split('x.spec: ', 1)[-1] for err in _check_spec_epoch(path)]
+    findings = [
+        err.split('x.spec: ', 1)[-1]
+        for err in _check_spec_epoch(path)
+    ]
     assert any('has no reason comment' in f for f in findings), findings
 
 

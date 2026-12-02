@@ -856,7 +856,9 @@ def test_index_spelling_ignores_unknown_hosts(
 
 
 def test_upstream_tokens_strips_the_distribution_prefix() -> None:
-    assert rule._upstream_tokens('python-Whoosh') == ['python-Whoosh', 'Whoosh']
+    assert rule._upstream_tokens(
+        'python-Whoosh',
+    ) == ['python-Whoosh', 'Whoosh']
     assert rule._upstream_tokens('perl-Git') == ['perl-Git', 'Git']
     assert rule._upstream_tokens('libX11') == ['libX11']
     assert rule._upstream_tokens('python-') == ['python-']

@@ -33,9 +33,9 @@ import argparse
 import re
 from collections.abc import Sequence
 
+from openruyi_precommit_hooks._specfile import read_lines
+from openruyi_precommit_hooks._specfile import section_of
 
-# A section header. Arguments such as "%description -n foo" are ignored.
-RE_SECTION = re.compile(r'^%([a-z]\w*)\b')
 
 # The CJK ranges that carry meaningful text. The list covers the blocks
 # that a Chinese, Japanese or Korean sentence can use, together with the
@@ -66,55 +66,8 @@ RE_CJK = re.compile(
     ']',
 )
 
-# The closed set of real RPM sections, mirroring check-spec-basic-fields.
-KNOWN_SECTIONS: frozenset[str] = frozenset({
-    '%description',
-    '%package',
-    '%prep',
-    '%conf',
-    '%build',
-    '%install',
-    '%check',
-    '%clean',
-    '%files',
-    '%changelog',
-    '%pre',
-    '%post',
-    '%preun',
-    '%postun',
-    '%pretrans',
-    '%posttrans',
-    '%triggerprein',
-    '%triggerin',
-    '%triggerun',
-    '%triggerpostun',
-    '%verifyscript',
-    '%generate_buildrequires',
-})
 
 _DESCRIPTION_SECTION = '%description'
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
-
-
-def _section_of(line: str) -> str | None:
-    """Return the known section name on this line, or None."""
-    match = RE_SECTION.match(line)
-    if match is None:
-        return None
-    section = '%' + match.group(1)
-    if section in KNOWN_SECTIONS:
-        return section
-    return None
 
 
 def _is_comment(line: str) -> bool:
@@ -146,7 +99,7 @@ def _description_findings(
     errors: list[str] = []
     in_description = False
     for index, line in enumerate(lines, 1):
-        section = _section_of(line)
+        section = section_of(line)
         if section is not None:
             in_description = section == _DESCRIPTION_SECTION
             continue
@@ -166,7 +119,7 @@ def _check_spec_english_text_ext(
     check_comments: bool = True,
     check_description: bool = True,
 ) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None

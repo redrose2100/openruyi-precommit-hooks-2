@@ -209,6 +209,9 @@ from collections.abc import Iterable
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import read_lines
+
 FONT_PREFIX = 'fonts-'
 MACROS_PACKAGE = 'fonts-rpm-macros'
 
@@ -374,23 +377,6 @@ class _Layout(NamedTuple):
     unpacked: list[_Hit]
     install_macro: list[_Path]
     files_macro: list[_Path]
-
-
-def _dedup(errors: Iterable[str]) -> list[str]:
-    seen: dict[str, None] = {}
-    for err in errors:
-        seen.setdefault(err, None)
-    return list(seen)
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    try:
-        with open(filename, encoding='utf-8') as handle:
-            return handle.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
 
 
 def _definitions(lines: Sequence[str]) -> dict[str, _Macro]:
@@ -615,7 +601,7 @@ def _macro_calls(spec: _Spec) -> list[_Call]:
     return calls
 
 
-def _layout(spec: _Spec) -> _Layout:
+def _layout(spec: _Spec) -> _Layout:  # noqa: C901
     """Collect the findings that read a path against the directory table."""
     outside: list[_Hit] = []
     misplaced: list[_Hit] = []
@@ -900,7 +886,7 @@ def _check_font_files_ext(spec: _Spec) -> list[str]:
     return found
 
 
-def _check_spec_fonts_ext(
+def _check_spec_fonts_ext(  # noqa: C901
     filename: str,
     *,
     check_name_prefix: bool = True,
@@ -916,7 +902,7 @@ def _check_spec_fonts_ext(
     check_install_font_ext: bool = True,
     check_font_files_ext: bool = True,
 ) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -959,7 +945,7 @@ def _check_spec_fonts_ext(
     if check_font_files_ext:
         errors.extend(_check_font_files_ext(spec))
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def _check_spec_fonts(filename: str) -> list[str]:

@@ -160,7 +160,9 @@ Tools.
 %files          tools
 %{_bindir}/foo
 """
-    content = content.replace('%files\n%license LICENSE\n', '%files\n%{_bindir}/foo\n')
+    content = content.replace(
+        '%files\n%license LICENSE\n', '%files\n%{_bindir}/foo\n',
+    )
     findings = _findings(tmp_path, content)
     assert any('is listed again' in f for f in findings), findings
 
@@ -264,7 +266,9 @@ Tools.
 %files          tools
 %{_bindir}/foo
 """
-    content = content.replace('%files\n%license LICENSE\n', '%files\n%{_bindir}/foo\n')
+    content = content.replace(
+        '%files\n%license LICENSE\n', '%files\n%{_bindir}/foo\n',
+    )
     path = _write(tmp_path, 'x.spec', content)
     assert main(['--no-check-duplicates', path]) == 0
 

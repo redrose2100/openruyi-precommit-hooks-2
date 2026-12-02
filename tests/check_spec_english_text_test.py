@@ -158,7 +158,9 @@ def test_cjk_scripts_are_reported(tmp_path: Path, text: str) -> None:
 
 
 def test_cjk_in_field_value_is_not_checked(tmp_path: Path) -> None:
-    content = VALID_SPEC.replace('Summary:        Example package', f'Summary:        {CJK}')
+    content = VALID_SPEC.replace(
+        'Summary:        Example package', f'Summary:        {CJK}',
+    )
     assert _findings(tmp_path, content) == []
 
 

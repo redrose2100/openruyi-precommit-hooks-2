@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Extracted the shared spec-file reader, section table and message
+  de-duplication into `openruyi_precommit_hooks/_specfile.py`. The rule
+  modules no longer carry their own copies, so file handling and section
+  recognition change in one place.
+- Removed the redundant `pass_filenames: true` entries from
+  `.pre-commit-hooks.yaml` and the obsolete `[pep8]` section from
+  `tox.ini`.
+- Enforced a `max-complexity = 15` flake8 gate.
+
+### Added
+
+- `openruyi_precommit_hooks.__version__`, resolved from the installed
+  package metadata.
+
 ## [0.1.0] - 2026-12-02
 
 ### Changed

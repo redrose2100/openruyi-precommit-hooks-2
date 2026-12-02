@@ -104,14 +104,18 @@ def test_non_utf8_file_is_reported(tmp_path: Path) -> None:
 
 
 def test_s1_misspelled_field(tmp_path: Path) -> None:
-    spec = CLEAN_SPEC.replace('Requires:       coreutils', 'Require:        coreutils')
+    spec = CLEAN_SPEC.replace(
+        'Requires:       coreutils', 'Require:        coreutils',
+    )
     message = _single_error(tmp_path, spec)
     assert 'is spelled "Require"' in message
     assert 'write "Requires"' in message
 
 
 def test_s1_uppercase_field(tmp_path: Path) -> None:
-    spec = CLEAN_SPEC.replace('Requires:       coreutils', 'requires:       coreutils')
+    spec = CLEAN_SPEC.replace(
+        'Requires:       coreutils', 'requires:       coreutils',
+    )
     message = _single_error(tmp_path, spec)
     assert 'is spelled "requires"' in message
 
@@ -125,7 +129,9 @@ def test_s1_does_not_read_buildrequires(tmp_path: Path) -> None:
 
 
 def test_s1_can_be_disabled(tmp_path: Path) -> None:
-    spec = CLEAN_SPEC.replace('Requires:       coreutils', 'Require:        coreutils')
+    spec = CLEAN_SPEC.replace(
+        'Requires:       coreutils', 'Require:        coreutils',
+    )
     errors = _check_spec_requires_ext(
         _write(tmp_path, spec),
         check_field_case=False,
@@ -160,7 +166,9 @@ def test_s2_can_be_disabled(tmp_path: Path) -> None:
 
 
 def test_s3_two_dependencies_on_one_line(tmp_path: Path) -> None:
-    spec = CLEAN_SPEC.replace('Requires:       coreutils', 'Requires:       gawk tar')
+    spec = CLEAN_SPEC.replace(
+        'Requires:       coreutils', 'Requires:       gawk tar',
+    )
     message = _single_error(tmp_path, spec)
     assert 'declares 2 dependencies' in message
     assert 'one dependency per line' in message
@@ -208,7 +216,9 @@ def test_s3_double_equals_operator_is_one_dependency(tmp_path: Path) -> None:
 
 
 def test_s3_can_be_disabled(tmp_path: Path) -> None:
-    spec = CLEAN_SPEC.replace('Requires:       coreutils', 'Requires:       gawk tar')
+    spec = CLEAN_SPEC.replace(
+        'Requires:       coreutils', 'Requires:       gawk tar',
+    )
     errors = _check_spec_requires_ext(
         _write(tmp_path, spec),
         check_one_per_line=False,
@@ -515,7 +525,9 @@ def test_main_returns_one_and_prints_findings(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    spec = CLEAN_SPEC.replace('Requires:       coreutils', 'Requires:       gawk tar')
+    spec = CLEAN_SPEC.replace(
+        'Requires:       coreutils', 'Requires:       gawk tar',
+    )
     path = _write(tmp_path, spec)
     assert main([path]) == 1
     out = capsys.readouterr().out
@@ -527,7 +539,9 @@ def test_main_honours_disable_flag(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    spec = CLEAN_SPEC.replace('Requires:       coreutils', 'Requires:       gawk tar')
+    spec = CLEAN_SPEC.replace(
+        'Requires:       coreutils', 'Requires:       gawk tar',
+    )
     path = _write(tmp_path, spec)
     assert main([path, '--no-check-one-per-line']) == 0
     assert capsys.readouterr().out == ''

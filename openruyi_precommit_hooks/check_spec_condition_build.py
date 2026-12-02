@@ -61,6 +61,9 @@ import argparse
 import re
 from collections.abc import Sequence
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import read_lines
+
 
 # A "%bcond" declaration. The name is the first token and everything after
 # it is the default value, which may be empty.
@@ -70,27 +73,6 @@ RE_BCOND = re.compile(r'^%bcond\s+(?P<name>\S+)(?P<rest>.*)$')
 # suggest the matching "%bcond" default: "%bcond_with" defaults to off and
 # "%bcond_without" defaults to on.
 RE_LEGACY = re.compile(r'^%bcond_with(?P<out>out)?\s+(?P<name>\S+)')
-
-
-def _dedup(errors: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
 
 
 def _directive(line: str) -> str:
@@ -142,7 +124,7 @@ def _check_spec_condition_build_ext(
     check_legacy_form: bool = True,
     check_default_value: bool = True,
 ) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -153,7 +135,7 @@ def _check_spec_condition_build_ext(
     if check_default_value:
         errors.extend(_check_default_value(lines))
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def _check_spec_condition_build(filename: str) -> list[str]:

@@ -37,13 +37,14 @@ import shlex
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from openruyi_precommit_hooks._specfile import read_lines
+from openruyi_precommit_hooks._specfile import section_of
+
 
 # A top-level "Field: value" line. The field may carry a scriptlet suffix,
 # as in "Requires(post): alternatives"; the suffix is ignored.
 RE_FIELD = re.compile(r'^([A-Za-z]\w*)(?:\([^)]*\))?\s*:\s*(.*)$')
 
-# A section header. Arguments such as "%files -f foo.lang" are ignored.
-RE_SECTION = re.compile(r'^%([a-z]\w*)\b')
 
 # The alternatives installation command. Only the installing form matters;
 # "--display", "--remove" and friends do not create the managed link.
@@ -64,33 +65,6 @@ RE_GHOST = re.compile(r'%ghost\s+(\S+)')
 # A shell command boundary inside one logical spec line.
 RE_COMMAND_SEPARATOR = re.compile(r'&&|\|\||;')
 
-# The closed set of real RPM sections, mirroring check-spec-basic-fields.
-# Anything else that starts with "%" is a macro invocation and must never
-# be mistaken for a section.
-KNOWN_SECTIONS: frozenset[str] = frozenset({
-    '%description',
-    '%package',
-    '%prep',
-    '%conf',
-    '%build',
-    '%install',
-    '%check',
-    '%clean',
-    '%files',
-    '%changelog',
-    '%pre',
-    '%post',
-    '%preun',
-    '%postun',
-    '%pretrans',
-    '%posttrans',
-    '%triggerprein',
-    '%triggerin',
-    '%triggerun',
-    '%triggerpostun',
-    '%verifyscript',
-    '%generate_buildrequires',
-})
 
 # The install and files sections that A1 and A2 read.
 _INSTALL_SECTION = '%install'
@@ -152,28 +126,6 @@ class _Alternative(NamedTuple):
     target: str
 
 
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
-
-
-def _section_of(line: str) -> str | None:
-    """Return the known section name on this line, or None."""
-    match = RE_SECTION.match(line)
-    if match is None:
-        return None
-    section = '%' + match.group(1)
-    if section in KNOWN_SECTIONS:
-        return section
-    return None
-
-
 def _statements(lines: list[str]) -> list[tuple[str | None, int, str]]:
     """Return logical lines as (section, 1-based line, text).
 
@@ -188,7 +140,7 @@ def _statements(lines: list[str]) -> list[tuple[str | None, int, str]]:
     start = 0
 
     for index, line in enumerate(lines):
-        current = _section_of(line)
+        current = section_of(line)
         if current is not None:
             if buffer is not None:
                 statements.append((section, start, buffer))
@@ -224,7 +176,7 @@ def _fields(lines: list[str]) -> list[tuple[str, str, int]]:
     fields: list[tuple[str, str, int]] = []
     section: str | None = None
     for index, line in enumerate(lines):
-        current = _section_of(line)
+        current = section_of(line)
         if current is not None:
             section = current
             continue
@@ -319,7 +271,7 @@ def _ghost_paths(lines: list[str]) -> set[str]:
     ghosts: set[str] = set()
     section: str | None = None
     for line in lines:
-        current = _section_of(line)
+        current = section_of(line)
         if current is not None:
             section = current
             continue
@@ -431,7 +383,7 @@ def _check_spec_alternatives_ext(
     check_ghost: bool = True,
     check_requires: bool = True,
 ) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None

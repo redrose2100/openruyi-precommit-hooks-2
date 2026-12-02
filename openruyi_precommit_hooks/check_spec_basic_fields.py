@@ -37,6 +37,9 @@ import re
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import KNOWN_SECTIONS
+
 
 # Fields every spec must contain, in the documented relative order. Order is
 # enforced on these five only: they are the fields the repository writes in
@@ -66,33 +69,6 @@ REQUIRED_SECTIONS: tuple[str, ...] = (
     '%changelog',
 )
 
-# The closed set of RPM sections. Anything else that starts with "%" is a
-# macro invocation (%license, %doc, %systemd_post, %autochangelog, ...)
-# and must never be mistaken for a section.
-KNOWN_SECTIONS: frozenset[str] = frozenset({
-    '%description',
-    '%package',
-    '%prep',
-    '%conf',
-    '%build',
-    '%install',
-    '%check',
-    '%clean',
-    '%files',
-    '%changelog',
-    '%pre',
-    '%post',
-    '%preun',
-    '%postun',
-    '%pretrans',
-    '%posttrans',
-    '%triggerprein',
-    '%triggerin',
-    '%triggerun',
-    '%triggerpostun',
-    '%verifyscript',
-    '%generate_buildrequires',
-})
 
 # Macro invocations that expand into whole RPM sections. ``rpmbuild``
 # expands them before the section structure exists, so the sections they
@@ -341,16 +317,6 @@ def _check_descriptions(
             'section; every package the spec generates needs one',
         )
     return errors
-
-
-def _dedup(errors: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
 
 
 def _normalize_field(name: str) -> str:
@@ -675,7 +641,7 @@ def _check_spec_basic_fields_ext(
             _check_descriptions(lines, sections, _name_value(lines, blocks)),
         )
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def _check_spec_basic_fields(filename: str) -> list[str]:

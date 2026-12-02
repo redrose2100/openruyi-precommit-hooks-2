@@ -406,7 +406,9 @@ def test_all_three_checkpoints_can_fire_together(tmp_path: Path) -> None:
     content = CLEAN_PERLMAKER_SPEC
     for pkg in ('perl-rpm-packaging', 'perl-rpm-macros', 'perl-macros'):
         content = content.replace(f'BuildRequires:  {pkg}\n', '')
-    content = content.replace('BuildRequires:  perl(ExtUtils::MakeMaker)\n', '')
+    content = content.replace(
+        'BuildRequires:  perl(ExtUtils::MakeMaker)\n', '',
+    )
     content = content.replace('%files -f %{name}.files', '%files')
     assert len(_messages(tmp_path, content)) == 3
 
@@ -428,7 +430,9 @@ def _broken_spec() -> str:
     content = CLEAN_PERLMAKER_SPEC
     for pkg in ('perl-rpm-packaging', 'perl-rpm-macros', 'perl-macros'):
         content = content.replace(f'BuildRequires:  {pkg}\n', '')
-    content = content.replace('BuildRequires:  perl(ExtUtils::MakeMaker)\n', '')
+    content = content.replace(
+        'BuildRequires:  perl(ExtUtils::MakeMaker)\n', '',
+    )
     return content.replace('%files -f %{name}.files', '%files')
 
 

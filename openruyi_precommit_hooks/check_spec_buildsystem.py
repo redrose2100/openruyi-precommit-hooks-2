@@ -62,15 +62,16 @@ import re
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import KNOWN_SECTIONS
+from openruyi_precommit_hooks._specfile import RE_SECTION
+from openruyi_precommit_hooks._specfile import read_lines
+
 
 # Any top-level "Field: value" line. The name is captured verbatim so that
 # S1 can see the spelling the packager used.
 RE_FIELD = re.compile(r'^([A-Za-z]\w*)\s*:\s*(.*)$')
 
-# A section header. Section arguments ("%pre -n foo", "%prep -a") are
-# ignored. The closed whitelist below keeps macro invocations such as
-# "%global" and "%if" from ending a field block.
-RE_SECTION = re.compile(r'^%([a-z]\w*)\b')
 
 # Conditional and macro directives. They never carry a field, and a
 # conditional can hold a field that only exists on one branch, so they are
@@ -114,34 +115,6 @@ SUPPORTED_BUILD_SYSTEMS: frozenset[str] = frozenset({
 # being expanded.
 RE_MACRO = re.compile(r'%\{[^{}]*\}')
 
-# The closed set of real RPM sections, mirroring check-spec-basic-fields.
-# Anything else that starts with "%" is a macro invocation (%license, %doc,
-# %systemd_post, %autochangelog, ...) and must never be mistaken for a
-# section.
-KNOWN_SECTIONS: frozenset[str] = frozenset({
-    '%description',
-    '%package',
-    '%prep',
-    '%conf',
-    '%build',
-    '%install',
-    '%check',
-    '%clean',
-    '%files',
-    '%changelog',
-    '%pre',
-    '%post',
-    '%preun',
-    '%postun',
-    '%pretrans',
-    '%posttrans',
-    '%triggerprein',
-    '%triggerin',
-    '%triggerun',
-    '%triggerpostun',
-    '%verifyscript',
-    '%generate_buildrequires',
-})
 
 # The section that opens a new field block.
 _BLOCK_SECTION = '%package'
@@ -164,27 +137,6 @@ class _Block(NamedTuple):
     first_field: int | None
     end: int
     fields: list[tuple[str, str, int]]
-
-
-def _dedup(errors: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
 
 
 def _is_section(line: str) -> str | None:
@@ -429,7 +381,7 @@ def _check_spec_buildsystem_ext(
     check_position: bool = True,
     check_supported: bool = True,
 ) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -457,7 +409,7 @@ def _check_spec_buildsystem_ext(
             )
             errors.extend(_check_position(block, systems))
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def _check_spec_buildsystem(filename: str) -> list[str]:

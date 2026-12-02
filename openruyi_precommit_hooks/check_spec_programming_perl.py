@@ -54,10 +54,13 @@ from __future__ import annotations
 
 import argparse
 import re
-from collections.abc import Iterable
 from collections.abc import Sequence
 from typing import NamedTuple
 from urllib.parse import unquote
+
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import read_lines
+from openruyi_precommit_hooks._specfile import section_header
 
 
 # Any top-level "Field: value" line. A trailing parenthesised argument such
@@ -65,10 +68,6 @@ from urllib.parse import unquote
 # than to the value, so the group is matched and dropped.
 RE_FIELD = re.compile(r'^([A-Za-z]\w*)(?:\(([^)]*)\))?\s*:\s*(.*)$')
 
-# A section header, together with everything that follows the section name
-# on the same line. For "%files" the remainder is empty; for "%files -f
-# %{name}.files" it is "-f %{name}.files".
-RE_SECTION = re.compile(r'^%([a-z]\w*)\b(.*)$')
 
 # A macro definition. The body is kept whole, because a value may continue
 # on the following lines or hold a "%{shrink: ...}" block.
@@ -92,34 +91,6 @@ RE_OPERATOR = re.compile(r'^(?:<=|>=|=|<|>)$')
 # The two keywords that join two dependency names into one clause.
 _JOINERS = frozenset({'with', 'without'})
 
-# The closed set of real RPM sections, mirroring check-spec-basic-fields.
-# Anything else that starts with "%" is a macro invocation (%license, %doc,
-# %perl_gen_filelist, %autochangelog, ...) and must never be mistaken for a
-# section.
-KNOWN_SECTIONS: frozenset[str] = frozenset({
-    '%description',
-    '%package',
-    '%prep',
-    '%conf',
-    '%build',
-    '%install',
-    '%check',
-    '%clean',
-    '%files',
-    '%changelog',
-    '%pre',
-    '%post',
-    '%preun',
-    '%postun',
-    '%pretrans',
-    '%posttrans',
-    '%triggerprein',
-    '%triggerin',
-    '%triggerun',
-    '%triggerpostun',
-    '%verifyscript',
-    '%generate_buildrequires',
-})
 
 # The two declarative build systems this rule covers. The names are spelled
 # exactly as the page spells them.
@@ -212,42 +183,10 @@ class _Analysis(NamedTuple):
     sections: list[tuple[str, str, int]]
 
 
-def _dedup(errors: Iterable[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
-
-
 def _macro_depth_after(line: str, depth: int) -> int:
     """Return the macro nesting depth after consuming one line."""
     depth += line.count('{') - line.count('}')
     return depth if depth > 0 else 0
-
-
-def _section_of(line: str) -> tuple[str, str] | None:
-    """Return ``(section name, suffix)`` for a known section header."""
-    match = RE_SECTION.match(line)
-    if match is None:
-        return None
-    name = '%' + match.group(1)
-    if name not in KNOWN_SECTIONS:
-        return None
-    return name, match.group(2).strip()
 
 
 def _definitions(lines: Sequence[str]) -> dict[str, _Macro]:
@@ -349,7 +288,7 @@ def _packages_of(lines: Sequence[str]) -> tuple[
         if macro_depth > 0:
             macro_depth = _macro_depth_after(line, macro_depth)
             continue
-        header = _section_of(line)
+        header = section_header(line)
         if header is not None:
             section = header[0]
             sections.append((header[0], header[1], index))
@@ -822,7 +761,7 @@ def _check_spec_programming_perl_ext(
     check_generated_filelist: bool = True,
     check_devel_headers: bool = True,
 ) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -868,7 +807,7 @@ def _check_spec_programming_perl_ext(
     if check_runtime_capability:
         errors.extend(_check_runtime_capability(analysis.packages))
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def _check_spec_programming_perl(filename: str) -> list[str]:

@@ -72,6 +72,11 @@ import re
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import KNOWN_SECTIONS
+from openruyi_precommit_hooks._specfile import RE_SECTION
+from openruyi_precommit_hooks._specfile import read_lines
+
 
 # A "%package" header. The argument text is captured verbatim because the
 # name may be a suffix ("%package devel"), an explicit name introduced by
@@ -91,10 +96,6 @@ RE_NAME_FIELD = re.compile(r'^Name\s*:\s*(?P<value>\S+)')
 # dependency and a scriptlet qualifier is a different declaration.
 RE_REQUIRES = re.compile(r'^Requires\s*:\s*(?P<value>.*)$')
 
-# A section header. Section arguments ("%files -f %{name}.lang") are
-# ignored. The closed whitelist below keeps macro invocations such as
-# "%global" and "%if" from ending a block.
-RE_SECTION = re.compile(r'^%([a-z]\w*)\b')
 
 # A macro reference inside a name. A name that carries one cannot be
 # resolved without expanding it, so the name checkpoints skip it.
@@ -142,31 +143,6 @@ RE_UNVERSIONED_LINK = re.compile(
 # A versioned shared library or a SONAME link.
 RE_VERSIONED_LIBRARY = re.compile(r'\.so\.\d')
 
-# The closed set of real RPM sections, mirroring check-spec-basic-fields.
-KNOWN_SECTIONS: frozenset[str] = frozenset({
-    '%description',
-    '%package',
-    '%prep',
-    '%conf',
-    '%build',
-    '%install',
-    '%check',
-    '%clean',
-    '%files',
-    '%changelog',
-    '%pre',
-    '%post',
-    '%preun',
-    '%postun',
-    '%pretrans',
-    '%posttrans',
-    '%triggerprein',
-    '%triggerin',
-    '%triggerun',
-    '%triggerpostun',
-    '%verifyscript',
-    '%generate_buildrequires',
-})
 
 # The section that opens a new subpackage block.
 _BLOCK_SECTION = '%package'
@@ -209,27 +185,6 @@ class _FilesBlock(NamedTuple):
     mode: str
     value: str | None
     entries: list[tuple[int, str]]
-
-
-def _dedup(errors: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
 
 
 def _is_section(line: str) -> str | None:
@@ -700,7 +655,7 @@ def _check_spec_subpackaging_ext(
     command line flags, which let a team relax one clause without dropping
     the rest.
     """
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -736,7 +691,7 @@ def _check_spec_subpackaging_ext(
     if check_dependency:
         errors.extend(_check_dependency(lines, main, packages))
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def _check_spec_subpackaging(filename: str) -> list[str]:

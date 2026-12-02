@@ -5,6 +5,8 @@ import difflib
 import re
 from collections.abc import Sequence
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+
 
 _RE_COPYRIGHT_ISCAS = re.compile(
     r'^#\s*SPDX-FileCopyrightText:\s*\(C\)\s*'
@@ -126,17 +128,7 @@ def _classify(line: str) -> str:
     return 'other'
 
 
-def _dedup(errors: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
-def _check_spec_header(filename: str) -> list[str]:
+def _check_spec_header(filename: str) -> list[str]:  # noqa: C901
     errors: list[str] = []
     try:
         with open(filename, encoding='utf-8') as f:
@@ -242,17 +234,17 @@ def _check_spec_header(filename: str) -> list[str]:
             f'{filename}: missing required header line '
             '"# SPDX-License-Identifier: MulanPSL-2.0"',
         )
-        return _dedup(errors)
+        return dedup_messages(errors)
     if license_value != 'MulanPSL-2.0':
         errors.append(
             f'{filename}: SPDX-License-Identifier must be the default '
             f'license "MulanPSL-2.0" (found "{license_value}")',
         )
-        return _dedup(errors)
+        return dedup_messages(errors)
 
     # The SPDX license line terminates the header block, so `license` is
     # always the final item of `seq` here; nothing to check after it.
-    return _dedup(errors)
+    return dedup_messages(errors)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

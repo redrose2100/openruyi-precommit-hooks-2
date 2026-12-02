@@ -44,6 +44,9 @@ import argparse
 import re
 from collections.abc import Sequence
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import read_lines
+
 
 # Matches a top-level "Release: value" line, including an empty value. Applied
 # per line, never to the whole file: a non-MULTILINE search over the full text
@@ -67,27 +70,6 @@ _RE_DIST_SUFFIX = re.compile(r'\.(?:fc|el|oe|openEuler)\d*', re.IGNORECASE)
 # when it reads the file, so an indented directive still redefines the
 # macro. The "\\b" after "dist" keeps "distribution" from matching.
 _RE_DIST_OVERRIDE = re.compile(r'^\s*%\s*(?:global|define)\s+dist\b')
-
-
-def _dedup(errors: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
 
 
 def _find_release(
@@ -153,7 +135,7 @@ def _check_dist_suffix(value: str, line: int) -> list[str]:
 
 
 def _check_spec_release(filename: str) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -163,7 +145,7 @@ def _check_spec_release(filename: str) -> list[str]:
     errors: list[str] = []
     errors.extend(_check_present(value, line))
     if value is None or not value or line is None:
-        return _dedup(errors)
+        return dedup_messages(errors)
 
     errors.extend(_check_autorelease(value, line))
     errors.extend(_check_dist_suffix(value, line))
@@ -174,7 +156,7 @@ def _check_spec_release(filename: str) -> list[str]:
             'use %autorelease instead of redefining the %{dist} macro',
         )
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def main(argv: Sequence[str] | None = None) -> int:

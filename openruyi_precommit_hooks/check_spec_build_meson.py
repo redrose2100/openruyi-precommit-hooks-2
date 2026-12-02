@@ -69,17 +69,17 @@ import re
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import KNOWN_SECTIONS
+from openruyi_precommit_hooks._specfile import RE_SECTION
+from openruyi_precommit_hooks._specfile import read_lines
+
 
 # Any top-level "Field: value" line. A trailing parenthesised argument such
 # as the stage of "BuildOption(build):" belongs to the field name rather
 # than to the value, so the group is matched and dropped.
 RE_FIELD = re.compile(r'^([A-Za-z]\w*)(?:\(([^)]*)\))?\s*:\s*(.*)$')
 
-# A section header, together with everything that follows the section name
-# on the same line. For "%build" the remainder is empty; for "%build -a" it
-# is "-a". The remainder decides whether the section is the one the build
-# system supplies or a user-appended one.
-RE_SECTION = re.compile(r'^%([a-z]\w*)\b(.*)$')
 
 # The field that switches the requirement on, and the field that satisfies
 # it. Both are matched loosely so a misspelling reported by the dedicated
@@ -100,34 +100,6 @@ RE_OPERATOR = re.compile(r'^(?:<=|>=|=|<|>)$')
 # The two keywords that join two dependency names into one clause.
 _JOINERS = frozenset({'with', 'without'})
 
-# The closed set of real RPM sections, mirroring check-spec-basic-fields.
-# Anything else that starts with "%" is a macro invocation (%license, %doc,
-# %systemd_post, %autochangelog, ...) and must never be mistaken for a
-# section.
-KNOWN_SECTIONS: frozenset[str] = frozenset({
-    '%description',
-    '%package',
-    '%prep',
-    '%conf',
-    '%build',
-    '%install',
-    '%check',
-    '%clean',
-    '%files',
-    '%changelog',
-    '%pre',
-    '%post',
-    '%preun',
-    '%postun',
-    '%pretrans',
-    '%posttrans',
-    '%triggerprein',
-    '%triggerin',
-    '%triggerun',
-    '%triggerpostun',
-    '%verifyscript',
-    '%generate_buildrequires',
-})
 
 # The build system this rule covers, and the dependency the page names for
 # it. The name is spelled exactly as the page spells it.
@@ -167,27 +139,6 @@ class _Section(NamedTuple):
     suffix: str
     header_line: int
     body: list[tuple[int, str]]
-
-
-def _dedup(errors: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
 
 
 def _is_section(line: str) -> str | None:
@@ -413,7 +364,7 @@ def _check_spec_build_meson_ext(
     check_option_position: bool = True,
     check_plain_sections: bool = True,
 ) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -448,7 +399,7 @@ def _check_spec_build_meson_ext(
                 f'extra commands belong in {name} -a',
             )
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def _check_spec_build_meson(filename: str) -> list[str]:

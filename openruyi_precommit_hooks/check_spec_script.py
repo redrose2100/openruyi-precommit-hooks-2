@@ -73,12 +73,10 @@ import re
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import RE_SECTION
+from openruyi_precommit_hooks._specfile import read_lines
 
-# A section header. Section arguments ("%post -n foo") are captured
-# verbatim because the header form is one of the checkpoints. The closed
-# whitelist below keeps a macro invocation such as "%systemd_post" from
-# being mistaken for a section, which would cut every scriptlet body short.
-RE_SECTION = re.compile(r'^%([a-z]\w*)\b')
 
 # Conditional and macro directives. They are not commands, and a
 # conditional can hold a command that only exists on one branch, so they are
@@ -242,27 +240,6 @@ class _Scriptlet(NamedTuple):
     name: str
     flags: str
     body: list[tuple[int, str]]
-
-
-def _dedup(errors: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
 
 
 def _shorten(text: str) -> str:
@@ -493,7 +470,7 @@ def _check_spec_script_ext(
     check_transaction_range: bool = True,
     check_transaction_side: bool = True,
 ) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -511,7 +488,7 @@ def _check_spec_script_ext(
         if check_transaction_side:
             errors.extend(_check_transaction_side(item))
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def _check_spec_script(filename: str) -> list[str]:

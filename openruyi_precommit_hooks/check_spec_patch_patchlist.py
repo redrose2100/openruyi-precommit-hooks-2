@@ -70,6 +70,11 @@ import re
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import KNOWN_SECTIONS
+from openruyi_precommit_hooks._specfile import RE_SECTION
+from openruyi_precommit_hooks._specfile import read_lines
+
 
 # Any top-level "Field: value" line. The name is captured verbatim so that
 # a subpackage field and a stub field can both be recognised.
@@ -108,31 +113,6 @@ RE_DESCRIPTION = re.compile(r'^%description\b')
 
 # A "%prep" section header and the closed set of sections that end it.
 RE_PREP = re.compile(r'^%prep\b')
-RE_SECTION = re.compile(r'^%([a-z]\w*)\b')
-KNOWN_SECTIONS: frozenset[str] = frozenset({
-    '%description',
-    '%package',
-    '%prep',
-    '%conf',
-    '%build',
-    '%install',
-    '%check',
-    '%clean',
-    '%files',
-    '%changelog',
-    '%pre',
-    '%post',
-    '%preun',
-    '%postun',
-    '%pretrans',
-    '%posttrans',
-    '%triggerprein',
-    '%triggerin',
-    '%triggerun',
-    '%triggerpostun',
-    '%verifyscript',
-    '%generate_buildrequires',
-})
 
 # A patch applied by hand inside "%prep". A "%patchlist"/"%autopatch" line
 # is not a manual application and is deliberately not matched.
@@ -160,27 +140,6 @@ class _PatchEntry(NamedTuple):
 
     line: int
     name: str | None
-
-
-def _dedup(errors: list[str]) -> list[str]:
-    seen: set[str] = set()
-    out: list[str] = []
-    for err in errors:
-        if err not in seen:
-            seen.add(err)
-            out.append(err)
-    return out
-
-
-def _read_lines(filename: str) -> tuple[list[str] | None, str | None]:
-    """Return the spec's lines, or (None, error) when it cannot be read."""
-    try:
-        with open(filename, encoding='utf-8') as f:
-            return f.read().splitlines(), None
-    except UnicodeDecodeError:
-        return None, f'{filename}: file is not valid UTF-8'
-    except OSError as exc:
-        return None, f'{filename}: {exc}'
 
 
 def _patch_file_name(token: str) -> str | None:
@@ -469,7 +428,7 @@ def _check_spec_patch_patchlist_ext(
     check_position: bool = True,
     check_prep_comment: bool = True,
 ) -> list[str]:
-    lines, error = _read_lines(filename)
+    lines, error = read_lines(filename)
     if error is not None:
         return [error]
     assert lines is not None
@@ -523,7 +482,7 @@ def _check_spec_patch_patchlist_ext(
     if check_prep_comment:
         errors.extend(_check_prep_comment(lines))
 
-    return _dedup([f'{filename}: {err}' for err in errors])
+    return dedup_messages([f'{filename}: {err}' for err in errors])
 
 
 def _check_spec_patch_patchlist(filename: str) -> list[str]:
