@@ -971,6 +971,194 @@ def test_errors_are_prefixed_and_deduplicated(tmp_path: Path) -> None:
     assert not any('%%' in err for err in errors), errors
 
 
+# --- checkpoint 8: descriptions ---------------------------------------------
+
+
+def test_empty_main_description_is_reported(tmp_path: Path) -> None:
+    content = VALID_SPEC.replace('An example package.\n', '')
+    errors = _check_spec_basic_fields(_write(tmp_path, 'x.spec', content))
+    assert any('%description (line' in err and 'is empty' in err for err in errors), errors
+
+
+def test_missing_main_description_is_not_reported_twice(
+    tmp_path: Path,
+) -> None:
+    content = VALID_SPEC.replace(
+        '\n%description\nAn example package.\n',
+        '',
+    )
+    errors = _check_spec_basic_fields(_write(tmp_path, 'x.spec', content))
+    assert sum('missing required section "%description"' in err for err in errors) == 1, errors
+    assert not any('is empty' in err for err in errors), errors
+
+
+def test_subpackage_without_description_is_reported(
+    tmp_path: Path,
+) -> None:
+    content = """\
+Name:           foo
+Version:        1.0
+Release:        %autorelease
+Summary:        Example package
+License:        MulanPSL-2.0
+
+%description
+An example package.
+
+%package        devel
+Summary:        Development files
+
+%files          devel
+%{_includedir}/foo.h
+
+%changelog
+%autochangelog
+"""
+    errors = _check_spec_basic_fields(_write(tmp_path, 'x.spec', content))
+    assert any('subpackage foo-devel' in err and 'has no %description' in err for err in errors), errors
+
+
+def test_subpackage_description_passes(tmp_path: Path) -> None:
+    content = """\
+Name:           foo
+Version:        1.0
+Release:        %autorelease
+Summary:        Example package
+License:        MulanPSL-2.0
+
+%description
+An example package.
+
+%package        devel
+Summary:        Development files
+
+%description    devel
+Development files.
+
+%files          devel
+%{_includedir}/foo.h
+
+%changelog
+%autochangelog
+"""
+    assert _check_spec_basic_fields(_write(tmp_path, 'x.spec', content)) == []
+
+
+def test_subpackage_explicit_description_passes(tmp_path: Path) -> None:
+    content = """\
+Name:           foo
+Version:        1.0
+Release:        %autorelease
+Summary:        Example package
+License:        MulanPSL-2.0
+
+%description
+An example package.
+
+%package        -n foo-tools
+Summary:        Tools
+
+%description    -n foo-tools
+Tools.
+
+%files          -n foo-tools
+%{_bindir}/foo-tool
+
+%changelog
+%autochangelog
+"""
+    assert _check_spec_basic_fields(_write(tmp_path, 'x.spec', content)) == []
+
+
+def test_empty_subpackage_description_is_reported(
+    tmp_path: Path,
+) -> None:
+    content = """\
+Name:           foo
+Version:        1.0
+Release:        %autorelease
+Summary:        Example package
+License:        MulanPSL-2.0
+
+%description
+An example package.
+
+%package        devel
+Summary:        Development files
+
+%description    devel
+%files          devel
+%{_includedir}/foo.h
+
+%changelog
+%autochangelog
+"""
+    errors = _check_spec_basic_fields(_write(tmp_path, 'x.spec', content))
+    assert any('subpackage foo-devel' in err and 'is empty' in err for err in errors), errors
+
+
+def test_conditional_subpackage_without_description_passes(
+    tmp_path: Path,
+) -> None:
+    content = """\
+Name:           foo
+Version:        1.0
+Release:        %autorelease
+Summary:        Example package
+License:        MulanPSL-2.0
+
+%description
+An example package.
+
+%if 0%{?with_extra}
+%package        extra
+Summary:        Extra files
+%endif
+
+%files
+%license LICENSE
+
+%changelog
+%autochangelog
+"""
+    errors = _check_spec_basic_fields(_write(tmp_path, 'x.spec', content))
+    assert not any('has no %description' in err for err in errors), errors
+
+
+def test_section_macro_package_without_description_passes(
+    tmp_path: Path,
+) -> None:
+    content = """\
+Name:           foo
+Version:        1.0
+Release:        %autorelease
+Summary:        Example package
+License:        MulanPSL-2.0
+
+%description
+An example package.
+
+%linux_package_implementation
+
+%package        extra
+Summary:        Extra files
+
+%files
+%license LICENSE
+
+%changelog
+%autochangelog
+"""
+    errors = _check_spec_basic_fields(_write(tmp_path, 'x.spec', content))
+    assert not any('has no %description' in err for err in errors), errors
+
+
+def test_description_check_can_be_disabled(tmp_path: Path) -> None:
+    content = VALID_SPEC.replace('An example package.\n', '')
+    path = _write(tmp_path, 'x.spec', content)
+    assert main(['--no-check-description', path]) == 0
+
+
 # --- error handling ---------------------------------------------------------
 
 

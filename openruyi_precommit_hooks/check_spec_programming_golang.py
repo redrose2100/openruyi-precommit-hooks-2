@@ -31,7 +31,7 @@ or application is packaged. The page states, verbatim:
 > Because the import path is the same, the two must be declared mutually
 > exclusive in the RPM spec.
 
-Nine checkpoints are implemented, each anchored in one of those clauses:
+Ten checkpoints are implemented, each anchored in one of those clauses:
 
 * C1 and C2 reproduce the two dependencies the page calls indispensable.
 * C3 reproduces the virtual dependency format.
@@ -43,6 +43,8 @@ Nine checkpoints are implemented, each anchored in one of those clauses:
 * C9 reproduces the clause that recommends against adding several libraries
   to one test include macro.
 * C10 reproduces the mutual exclusion clause.
+* C11 reproduces the clause that requires a comment above a test macro
+  definition.
 
 Everything else the page says is deliberately out of scope, because it is
 either a workflow instruction, an editorial preference, or a judgement a
@@ -194,6 +196,15 @@ RE_ENTRY_DIRECTIVE = re.compile(r'^(%[a-z]+)\b')
 
 # The test include macros the page talks about.
 _TEST_INCLUDE_MACROS = frozenset({'go_test_include', 'go_test_include_glob'})
+
+# The test macros whose definition the page requires to carry a comment.
+GO_TEST_MACROS: frozenset[str] = frozenset({
+    'go_test_exclude',
+    'go_test_exclude_glob',
+    'go_test_include',
+    'go_test_include_glob',
+    'go_test_ignore_failure',
+})
 
 
 class _Macro(NamedTuple):
@@ -838,6 +849,32 @@ def _check_test_include(macros: dict[str, _Macro]) -> list[str]:
     return found
 
 
+def _check_test_macro_comment(
+    lines: Sequence[str], macros: dict[str, _Macro],
+) -> list[str]:
+    """C11: a Go test macro definition carries a comment above it.
+
+    The comment has to be the physical line directly above the definition,
+    because a blank line in between separates the two. A test macro changes
+    which packages the test suite reads, so the page asks the packager to
+    explain the reason next to the definition.
+    """
+    found: list[str] = []
+    for name in sorted(GO_TEST_MACROS):
+        macro = macros.get(name)
+        if macro is None:
+            continue
+        previous = lines[macro.line - 2] if macro.line > 1 else ''
+        if previous.lstrip().startswith('#'):
+            continue
+        found.append(
+            f'test macro "{name}" (line {macro.line}) has no comment '
+            f'directly above it; add a comment line explaining why the '
+            f'macro is used',
+        )
+    return found
+
+
 def _check_shared_import_path(
     filename: str,
     analysis: _Analysis,
@@ -913,6 +950,7 @@ def _check_spec_programming_golang_ext(
     check_package_name: bool = True,
     check_binary_name: bool = True,
     check_test_include: bool = True,
+    check_test_macro_comment: bool = True,
     check_shared_import_path: bool = True,
     capabilities: _Capabilities | None = None,
 ) -> list[str]:
@@ -924,7 +962,7 @@ def _check_spec_programming_golang_ext(
         check_toolchain or check_macros_package or check_virtual_dependency or
         check_capability_version or check_files_location or
         check_package_name or check_binary_name or check_test_include or
-        check_shared_import_path
+        check_test_macro_comment or check_shared_import_path
     ):
         return []
 
@@ -962,6 +1000,10 @@ def _check_spec_programming_golang_ext(
         )
     if check_test_include:
         errors.extend(_check_test_include(analysis.macros))
+    if check_test_macro_comment:
+        errors.extend(
+            _check_test_macro_comment(lines, analysis.macros),
+        )
     if check_shared_import_path and capabilities is not None:
         errors.extend(
             _check_shared_import_path(filename, analysis, capabilities),
@@ -1022,6 +1064,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help='do not report a test include macro with several libraries',
     )
     parser.add_argument(
+        '--no-check-test-macro-comment',
+        action='store_true',
+        help='do not report a test macro definition without a comment',
+    )
+    parser.add_argument(
         '--no-check-shared-import-path',
         action='store_true',
         help='do not report a shared import path without Conflicts',
@@ -1046,6 +1093,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             check_package_name=not args.no_check_package_name,
             check_binary_name=not args.no_check_binary_name,
             check_test_include=not args.no_check_test_include,
+            check_test_macro_comment=not args.no_check_test_macro_comment,
             check_shared_import_path=not args.no_check_shared_import_path,
             capabilities=capabilities,
         )

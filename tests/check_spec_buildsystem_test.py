@@ -343,9 +343,8 @@ An example package.
 %autochangelog
 """
 
-# A build system name that is not in the documented set is still a well
-# formed token, so it passes: the main spec does not maintain the list of
-# usable names.
+# A build system name that is not in the documented set. The value is a
+# well formed token, so S3 passes and only S7 reports it.
 UNLISTED_VALUE_SPEC = """\
 Name:           foo
 Version:        1.0
@@ -583,7 +582,6 @@ An example package.
         pytest.param(CLEAN_SPEC, id='clean'),
         pytest.param(NO_BUILDSYSTEM_SPEC, id='field-omitted'),
         pytest.param(DATA_ONLY_SPEC, id='data-only'),
-        pytest.param(UNLISTED_VALUE_SPEC, id='unlisted-name'),
         pytest.param(DEFINE_BEFORE_FIELDS_SPEC, id='define-above-fields'),
         pytest.param(SUBPACKAGE_SPEC, id='subpackage'),
         pytest.param(MACRO_BEFORE_FIELDS_SPEC, id='macro-above-fields'),
@@ -635,6 +633,14 @@ def test_passing_specs(tmp_path: Path, content: str) -> None:
             'reference; write one literal lowercase build system name '
             'such as "autotools" or "cmake"',
             id='macro-value',
+        ),
+        pytest.param(
+            UNLISTED_VALUE_SPEC,
+            'BuildSystem "somefuturesystem" (line 9) is not a supported '
+            'declarative build system; use one of "autotools", "cmake", '
+            '"golang", "golangmodules", "meson", "perlbuild", '
+            '"perlmaker", "pyproject", "rust", "rustcrates"',
+            id='unlisted-name',
         ),
         pytest.param(
             BEFORE_LAST_SOURCE_SPEC,
@@ -769,6 +775,11 @@ def test_flags_disable_position(tmp_path: Path) -> None:
     assert _check_spec_buildsystem_ext(path, check_position=False) == []
 
 
+def test_flags_disable_supported(tmp_path: Path) -> None:
+    path = _write(tmp_path, 'foo.spec', UNLISTED_VALUE_SPEC)
+    assert _check_spec_buildsystem_ext(path, check_supported=False) == []
+
+
 def test_flags_keep_other_checkpoints(tmp_path: Path) -> None:
     path = _write(tmp_path, 'foo.spec', MISSPELLED_SPEC)
     errors = _check_spec_buildsystem_ext(path, check_value=False)
@@ -850,6 +861,15 @@ def test_main_no_check_position_flag(
 ) -> None:
     path = _write(tmp_path, 'foo.spec', AFTER_BUILDREQUIRES_SPEC)
     assert main([path, '--no-check-position']) == 0
+    assert capsys.readouterr().out == ''
+
+
+def test_main_no_check_supported_flag(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = _write(tmp_path, 'foo.spec', UNLISTED_VALUE_SPEC)
+    assert main([path, '--no-check-supported']) == 0
     assert capsys.readouterr().out == ''
 
 

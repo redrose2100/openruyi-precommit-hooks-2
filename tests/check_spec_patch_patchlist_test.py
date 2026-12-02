@@ -801,6 +801,102 @@ def test_main_reports_findings_and_returns_one(
     assert 'four digits' in capsys.readouterr().out
 
 
+# --- P7: manual %prep reason ------------------------------------------------
+
+
+def _manual_prep(body: str) -> str:
+    return CLEAN_SPEC.replace(
+        '%prep\n%autosetup -p1\n',
+        f'%prep\n{body}\n',
+    )
+
+
+@pytest.mark.parametrize(
+    'body',
+    [
+        pytest.param('%patch0 -p1', id='patch-macro'),
+        pytest.param('patch -p1 < 0001-adjusts-tests.patch', id='patch-command'),
+        pytest.param('git apply 0001-adjusts-tests.patch', id='git-apply'),
+    ],
+)
+def test_manual_patch_without_reason_is_reported(
+    tmp_path: Path,
+    body: str,
+) -> None:
+    filename = _write(tmp_path, 'foo.spec', _manual_prep(body))
+    errors = _check_spec_patch_patchlist(filename)
+    assert any('applies a patch manually' in err for err in errors), errors
+    assert any('no comment explaining why' in err for err in errors), errors
+
+
+def test_manual_patch_with_comment_before_it_passes(
+    tmp_path: Path,
+) -> None:
+    filename = _write(
+        tmp_path,
+        'foo.spec',
+        _manual_prep('# Upstream needs the patch before autoreconf.\n%patch0 -p1'),
+    )
+    assert _check_spec_patch_patchlist(filename) == []
+
+
+def test_manual_patch_with_comment_above_prep_passes(
+    tmp_path: Path,
+) -> None:
+    content = _manual_prep('%patch0 -p1').replace(
+        '%prep\n',
+        '# The patch must run before configure.\n%prep\n',
+    )
+    filename = _write(tmp_path, 'foo.spec', content)
+    assert _check_spec_patch_patchlist(filename) == []
+
+
+def test_comment_after_manual_patch_does_not_count(tmp_path: Path) -> None:
+    filename = _write(
+        tmp_path,
+        'foo.spec',
+        _manual_prep('%patch0 -p1\n# Explained too late.'),
+    )
+    errors = _check_spec_patch_patchlist(filename)
+    assert any('applies a patch manually' in err for err in errors), errors
+
+
+def test_autosetup_is_not_a_manual_application(tmp_path: Path) -> None:
+    filename = _write(tmp_path, 'foo.spec', CLEAN_SPEC)
+    assert _check_spec_patch_patchlist(filename) == []
+
+
+def test_autopatch_is_not_a_manual_application(tmp_path: Path) -> None:
+    filename = _write(
+        tmp_path,
+        'foo.spec',
+        CLEAN_SPEC.replace('%autosetup -p1', '%autopatch -p1'),
+    )
+    assert _check_spec_patch_patchlist(filename) == []
+
+
+def test_patch_outside_prep_is_not_read(tmp_path: Path) -> None:
+    content = CLEAN_SPEC.replace(
+        '%prep\n%autosetup -p1\n',
+        '%prep\n%autosetup -p1\n\n%build\n%patch0 -p1\n',
+    )
+    filename = _write(tmp_path, 'foo.spec', content)
+    assert _check_spec_patch_patchlist(filename) == []
+
+
+def test_prep_comment_check_can_be_disabled(tmp_path: Path) -> None:
+    filename = _write(tmp_path, 'foo.spec', _manual_prep('%patch0 -p1'))
+    assert _check_spec_patch_patchlist_ext(
+        filename,
+        check_prep_comment=False,
+    ) == []
+
+
+def test_main_prep_comment_flag_is_accepted(tmp_path: Path) -> None:
+    filename = _write(tmp_path, 'foo.spec', _manual_prep('%patch0 -p1'))
+    assert main(['--no-check-prep-comment', filename]) == 0
+
+
 def test_main_clean_file_returns_zero(tmp_path: Path) -> None:
     filename = _write(tmp_path, 'foo.spec', CLEAN_SPEC)
     assert main([filename]) == 0

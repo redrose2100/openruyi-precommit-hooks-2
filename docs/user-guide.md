@@ -42,7 +42,7 @@ reproducible runs once one is published.
 
 Every hook in the manifest declares `types_or: [spec]`, so pre-commit only
 passes files that are identified as RPM spec files. Enable any subset of the
-hook IDs listed in the [hook reference](#supported-hooks-32-in-total).
+hook IDs listed in the [hook reference](#supported-hooks-38-in-total).
 
 ## Running the Hooks
 
@@ -71,7 +71,7 @@ blocks the commit until the finding is fixed or the hook is skipped. Avoid
 `git commit --no-verify` for normal development, because it bypasses every
 configured check.
 
-## Supported Hooks (32 in total)
+## Supported Hooks (38 in total)
 
 Each hook accepts one or more spec files and reports one finding per line.
 The hooks are grouped by the part of the spec they validate.
@@ -81,10 +81,11 @@ The hooks are grouped by the part of the spec they validate.
 | Hook ID | What it validates |
 | --- | --- |
 | `check-spec-header` | Required SPDX copyright and `MulanPSL-2.0` license header; the contributor line is optional and the license line ends the header block |
-| `check-spec-basic-fields` | Required fields and sections, section order and blank-line separation, `%autochangelog`, `%autorelease`, and core field order |
+| `check-spec-basic-fields` | Required fields and sections, section order and blank-line separation, `%autochangelog`, `%autorelease`, core field order, and a non-empty `%description` for the main package and every subpackage |
 | `check-spec-name` | `Name` syntax, separators, reuse by subpackages, lower-case preference, and case evidence from `Source` URLs |
 | `check-spec-version` | `Version` is non-empty, avoids `-` and `_`, and uses only `[A-Za-z0-9.+~]`; snapshot and macro forms are recognised |
 | `check-spec-release` | `Release` is present, uses `%autorelease`, avoids hard-coded distribution suffixes, and does not override `%{dist}` |
+| `check-spec-epoch` | `Epoch` is a non-negative integer without a leading sign, carries an adjacent comment explaining the bump, and is not set to `0` |
 | `check-spec-summary` | `Summary` is present, non-empty, English-only, and does not end with a period; subpackage summaries are checked |
 | `check-spec-license` | `License` is a valid SPDX expression with existing, canonical identifiers; `LicenseRef-*` and macro values are accepted |
 | `check-spec-url` | `URL` is an absolute URL or the documented `# URL:` comment, is not macro-built, and is spelled `URL`; subpackage lines are checked |
@@ -94,21 +95,41 @@ The hooks are grouped by the part of the spec they validate.
 
 | Hook ID | What it validates |
 | --- | --- |
-| `check-spec-source` | `Source`/`SourceN`/`%sourcelist`: remote assets need a `sha256` `#!RemoteAsset:` comment, VCS fetches need `#!CreateArchive`, indices are contiguous, and URLs must yield a tarball name |
-| `check-spec-patch-patchlist` | `Patch`/`PatchN`/`%patchlist`: a comment above each group, four-digit `0001`-`2999` prefixes, `%patchlist` for more than three patches, and the documented placement |
+| `check-spec-source` | `Source`/`SourceN`/`%sourcelist`: remote assets need a `sha256` `#!RemoteAsset:` comment, VCS fetches need `#!CreateArchive`, googlesource archives must come from a Git tag, indices are contiguous, and URLs must yield a tarball name |
+| `check-spec-patch-patchlist` | `Patch`/`PatchN`/`%patchlist`: a comment above each group, four-digit `0001`-`2999` prefixes, `%patchlist` for more than three patches, the documented placement, and a reason comment for a hand-written `%prep` patch application |
 
 ### Build declarations
 
 | Hook ID | What it validates |
 | --- | --- |
 | `check-spec-buildarch` | Optional `BuildArch`: one bare lower-case token or macro, at most once, after sources and before `BuildSystem`; `noarch` packages cannot use host-specific path macros |
-| `check-spec-buildsystem` | Optional `BuildSystem`: one literal lower-case name, at most once, after sources, after `BuildArch`, and before `BuildRequires` |
+| `check-spec-buildsystem` | Optional `BuildSystem`: one literal lower-case name from the documented set, at most once, after sources, after `BuildArch`, and before `BuildRequires` |
 | `check-spec-buildoption` | `BuildOption`: spelling, one lower-case stage token, two spaces after the colon, a non-empty argument, position, and stage order |
 | `check-spec-buildrequires` | `BuildRequires`: at least one dependency, one per line, no repeated clause, documented position, and bare `pkg-config` modules |
 | `check-spec-requires` | `Requires`: non-empty, one per line, no repeated clause, documented position, and the subpackage pin to the main package version/release with `%{?_isa}` |
-| `check-spec-subpackaging` | Subpackage naming (`-` over `_` or `.`), `-devel` file placement, no versioned `.so` in `-devel`, unversioned `lib*.so` link placement, and the base version pin |
+| `check-spec-subpackaging` | Subpackage naming (`-` over `_` or `.`), explicit `%package -n` names prefixed with the main package name, `-devel` file placement, no versioned `.so` in `-devel`, unversioned `lib*.so` link placement, and the base version pin |
 | `check-spec-script` | Scriptlets: the `-p` header form, explicit transaction status, no `%pretrans`, range-based transaction tests, and no erase branch in install-side scriptlets |
 | `check-spec-condition-build` | Conditional builds: `%bcond` with an explicit default instead of `%bcond_with` or `%bcond_without` |
+
+### File lists
+
+| Hook ID | What it validates |
+| --- | --- |
+| `check-spec-files` | Every subpackage has a `%files` section, no file is listed twice, no `.la` libtool archive is packaged, locale data is collected with `%find_lang`, and license files use `%license` |
+
+### Installation mechanisms
+
+| Hook ID | What it validates |
+| --- | --- |
+| `check-spec-alternatives` | `alternatives --install`: the variant uses a suffixed path, `%install` creates the original link path with `touch`, `%files` marks the link with `%ghost`, and the spec declares an alternatives `Requires` |
+| `check-spec-path-macros` | `%files` entries and explicit `%install` file commands reach standard locations through path macros; the opt-in compiler check requires `%{optflags}` for compilation and `%{build_ldflags}` for linking |
+
+### Text and formatting
+
+| Hook ID | What it validates |
+| --- | --- |
+| `check-spec-english-text` | Full-line comments and `%description` bodies contain no CJK characters; accented Latin letters, typographic punctuation and other non-ASCII characters are accepted |
+| `check-spec-formatting` | Optional field style: at least two spaces after a field colon; it is not part of the minimal configuration |
 
 ### Build-system supplements
 
@@ -126,9 +147,9 @@ The hooks are grouped by the part of the spec they validate.
 
 | Hook ID | What it validates |
 | --- | --- |
-| `check-spec-programming-golang` | Go packaging: toolchain and `go-rpm-macros`, `go(...)` dependencies, capability versions, file placement, naming, one library per test include, and shared import path exclusion |
+| `check-spec-programming-golang` | Go packaging: toolchain and `go-rpm-macros`, `go(...)` dependencies, capability versions, file placement, naming, one library per test include, a comment above each Go test macro definition, and shared import path exclusion |
 | `check-spec-programming-perl` | CPAN packaging: distribution-based name, non-versioned metacpan URL, shared Perl macro packages, `perl(MODULE)` dependencies, declarative stages, generated file list, and `.h` placement |
-| `check-spec-programming-python` | Python packaging: `python-` prefix, `srcname` with PEP 503 normalisation, `python3-` capability, and no explicit `python3` runtime dependency |
+| `check-spec-programming-python` | Python packaging: `python-` prefix, `srcname` with PEP 503 normalisation, `python3-` capability, no explicit `python3` runtime dependency, and `pkgconfig(python3)` for every spec that uses Python |
 | `check-spec-programming-rust` | Rust packaging: `rust-` prefix, provider consistency, `pkgname`, compatibility grouping, `crate(...)` capability, build dependency versions, and the toolchain for pyproject extensions |
 
 ### Fonts and language packs
@@ -141,7 +162,9 @@ The hooks are grouped by the part of the spec they validate.
 ## Configuring Checkpoints
 
 Individual hooks expose `--no-check-*` flags for their own checkpoints.
-Pass them through `args` in `.pre-commit-config.yaml`:
+Pass them through `args` in `.pre-commit-config.yaml`. `check-spec-formatting`
+is a purely stylistic hook, so enable it only when the project wants the
+two-space field style; every other hook targets a packaging defect.
 
 ```yaml
 -   id: check-spec-name

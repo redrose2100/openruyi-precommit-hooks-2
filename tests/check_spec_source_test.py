@@ -664,6 +664,126 @@ def test_sourcelist_before_a_section(tmp_path: Path) -> None:
     )
 
 
+# --- S13: googlesource archives --------------------------------------------
+
+
+def test_googlesource_git_tag_is_clean(tmp_path: Path) -> None:
+    content = _spec(
+        '#!RemoteAsset:  '
+        'git+https://android.googlesource.com/platform/foo#v1.0',
+        '#!CreateArchive',
+        'Source0:        foo-1.0.tar.gz',
+    )
+    assert _findings(tmp_path, content) == []
+
+
+def test_googlesource_dynamic_source_url_is_reported(
+    tmp_path: Path,
+) -> None:
+    content = _spec(
+        'Source0:        https://android.googlesource.com/platform/foo/'
+        '+archive/v1.0.tar.gz',
+    )
+    findings = _findings(tmp_path, content)
+    assert len(findings) == 1
+    assert 'dynamically generated archive' in findings[0]
+    assert 'android.googlesource.com' in findings[0]
+    assert 'sha256' in findings[0]
+
+
+def test_googlesource_dynamic_remote_asset_is_reported(
+    tmp_path: Path,
+) -> None:
+    content = _spec(
+        '#!RemoteAsset:  https://android.googlesource.com/platform/foo/'
+        '+archive/v1.0.tar.gz',
+        'Source0:        foo-1.0.tar.gz',
+    )
+    findings = _findings(tmp_path, content)
+    assert len(findings) == 1
+    assert 'dynamically generated archive' in findings[0]
+
+
+def test_googlesource_url_field_reuse_is_reported(tmp_path: Path) -> None:
+    content = _spec(
+        'Source0:        %{url}/+archive/v1.0.tar.gz',
+        url='https://android.googlesource.com/platform/foo',
+    )
+    findings = _findings(tmp_path, content)
+    assert len(findings) == 1
+    assert 'dynamically generated archive' in findings[0]
+
+
+@pytest.mark.parametrize(
+    'payload', [
+        'git+https://android.googlesource.com/platform/foo',
+        'git+https://android.googlesource.com/platform/foo#',
+    ],
+)
+def test_googlesource_vcs_without_a_tag_is_reported(
+    tmp_path: Path, payload: str,
+) -> None:
+    content = _spec(
+        f'#!RemoteAsset:  {payload}',
+        '#!CreateArchive',
+        'Source0:        foo-1.0.tar.gz',
+    )
+    findings = _findings(tmp_path, content)
+    assert len(findings) == 1
+    assert 'without a Git tag' in findings[0]
+    assert 'android.googlesource.com' in findings[0]
+
+
+def test_googlesource_vcs_without_tag_or_archive_reports_both(
+    tmp_path: Path,
+) -> None:
+    content = _spec(
+        '#!RemoteAsset:  '
+        'git+https://android.googlesource.com/platform/foo',
+        'Source0:        foo-1.0.tar.gz',
+    )
+    findings = _findings(tmp_path, content)
+    assert any('without a Git tag' in finding for finding in findings)
+    assert any(
+        'so "#!CreateArchive" must come' in finding for finding in findings
+    )
+
+
+@pytest.mark.parametrize(
+    'value', [
+        'https://googlesource.com/foo-1.0.tar.gz',
+        'https://googlesource.com.example.org/foo-1.0.tar.gz',
+    ],
+)
+def test_lookalike_googlesource_hosts_are_ignored(
+    tmp_path: Path, value: str,
+) -> None:
+    content = _spec(
+        f'#!RemoteAsset:  sha256:{SHA}',
+        f'Source0:        {value}',
+    )
+    assert _findings(tmp_path, content) == []
+
+
+def test_googlesource_check_can_be_disabled(tmp_path: Path) -> None:
+    content = _spec(
+        f'#!RemoteAsset:  sha256:{SHA}',
+        'Source0:        https://android.googlesource.com/platform/foo/'
+        '+archive/v1.0.tar.gz',
+    )
+    assert _findings(tmp_path, content) != []
+    assert _findings_ext(tmp_path, content, check_googlesource=False) == []
+
+
+def test_vcs_fetch_needs_no_sha256(tmp_path: Path) -> None:
+    content = _spec(
+        '#!RemoteAsset:  git+https://example.org/foo.git#v1.0',
+        '#!CreateArchive',
+        'Source0:        https://example.org/foo-1.0.tar.gz',
+    )
+    assert _findings(tmp_path, content) == []
+
+
 # --- scope boundaries ------------------------------------------------------
 
 
@@ -731,6 +851,19 @@ def test_main_exit_code_one_for_findings(tmp_path: Path) -> None:
 
 def test_main_without_filenames() -> None:
     assert main([]) == 0
+
+
+def test_main_disables_the_googlesource_checkpoint(
+    tmp_path: Path,
+) -> None:
+    content = _spec(
+        f'#!RemoteAsset:  sha256:{SHA}',
+        'Source0:        https://android.googlesource.com/platform/foo/'
+        '+archive/v1.0.tar.gz',
+    )
+    path = _write(tmp_path, 'x.spec', content)
+    assert main([path]) == 1
+    assert main(['--no-check-googlesource', path]) == 0
 
 
 def test_dedup_keeps_one_finding_per_message(tmp_path: Path) -> None:

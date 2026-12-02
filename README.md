@@ -11,22 +11,29 @@ Catch packaging defects before review or a build.
 
 ## What it covers
 
-The repository provides 32 independent hooks. They cover:
+The repository provides 38 independent hooks. They cover:
 
 - **Header and package metadata** — SPDX header, required fields and
-  sections, `Name`, `Version`, `Release`, `Summary`, `License`, `URL`,
-  and `VCS`.
+  sections, `Name`, `Version`, `Release`, `Epoch`, `Summary`, `License`,
+  `URL`, and `VCS`.
 - **Sources and patches** — `Source` / `SourceN` / `%sourcelist`,
-  remote asset checksums, `Patch` / `PatchN` / `%patchlist`.
+  remote asset checksums, googlesource Git-tag archives, `Patch` /
+  `PatchN` / `%patchlist`.
 - **Build declarations** — `BuildArch`, `BuildSystem`, `BuildOption`,
   `BuildRequires`, `Requires`, subpackages, scriptlets, and conditional
   builds.
+- **File lists** — a `%files` section per package, duplicate entries,
+  libtool archives, locale data, and `%license`.
+- **Installation mechanisms** — alternatives links and the standard path
+  and compiler flag macros.
+- **Text and formatting** — English-only comments and descriptions, and an
+  optional two-space field style.
 - **Build-system supplements** — autotools, CMake, Go, Meson, Perl,
   pyproject, and Rust.
 - **Language guidelines** — Go, Perl, Python, and Rust packaging.
 - **Fonts and language packs**.
 
-See the [hook reference](docs/user-guide.md#supported-hooks-32-in-total)
+See the [hook reference](docs/user-guide.md#supported-hooks-38-in-total)
 for every hook ID and its rules.
 
 ## Highlights
@@ -76,7 +83,7 @@ $ pre-commit run --all-files
 ```
 
 Only `.spec` files are passed to these hooks. Add any other hook IDs from
-the [hook reference](docs/user-guide.md#supported-hooks-32-in-total); to
+the [hook reference](docs/user-guide.md#supported-hooks-38-in-total); to
 run one directly:
 
 ```console

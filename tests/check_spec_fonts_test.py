@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from openruyi_precommit_hooks import check_spec_fonts as rule
 
 CHECK = rule._check_spec_fonts
@@ -790,3 +792,124 @@ install -D -m 0644 demo.bdf %{buildroot}%{_datadir}/fonts/truetype/demo.bdf
 """
     errors = CHECK(_write(tmp_path, content))
     assert len(errors) == 11
+
+
+# --------------------------------------------------------------------------
+# Command line
+# --------------------------------------------------------------------------
+
+CLI_OFF_FLAGS = (
+    '--no-check-name-prefix',
+    '--no-check-licence',
+    '--no-check-install-dir',
+    '--no-check-exception-dir',
+    '--no-check-extension',
+    '--no-check-bdf',
+    '--no-check-pcf-gzip',
+    '--no-check-macro-requires',
+    '--no-check-install-macro',
+    '--no-check-files-macro',
+    '--no-check-install-font-ext',
+    '--no-check-font-files-ext',
+)
+
+
+def _default_run_spec() -> str:
+    """Return the spec that trips every checkpoint in the default run."""
+    return HEADER.format(
+        name='demo-font',
+        licence='Proprietary',
+        build_requires='',
+    ) + """\
+
+%install
+install -D -m 0644 demo.bdf %{buildroot}%{_datadir}/fonts/truetype/demo.bdf
+%install_fonts *.woff2 demo
+
+%files
+%{_datadir}/fonts/truetype/demo/*.bdf
+%font_files demo
+"""
+
+
+def test_main_returns_zero_without_filenames() -> None:
+    assert rule.main([]) == 0
+
+
+def test_main_returns_zero_on_a_clean_spec(tmp_path: Path) -> None:
+    assert rule.main([_write(tmp_path, CLEAN_MACROS)]) == 0
+
+
+def test_main_prints_findings_and_fails(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = _write(tmp_path, _default_run_spec())
+    assert rule.main([path]) == 1
+    out = capsys.readouterr().out
+    assert path in out
+    assert out.count(path) == 11
+
+
+def test_main_can_disable_every_check(tmp_path: Path) -> None:
+    path = _write(tmp_path, _default_run_spec())
+    assert rule.main([*CLI_OFF_FLAGS, path]) == 0
+
+
+# --------------------------------------------------------------------------
+# Helper branches
+# --------------------------------------------------------------------------
+
+
+def test_read_error_is_reported_for_a_missing_file(tmp_path: Path) -> None:
+    errors = CHECK(str(tmp_path / 'nope.spec'))
+    assert len(errors) == 1, errors
+    assert 'No such file' in errors[0] or 'Errno' in errors[0], errors
+
+
+def test_non_utf8_spec_is_reported(tmp_path: Path) -> None:
+    path = tmp_path / 'bad.spec'
+    path.write_bytes(b'%files\n\xff\xfe\n')
+    errors = CHECK(str(path))
+    assert len(errors) == 1, errors
+    assert 'file is not valid UTF-8' in errors[0], errors
+
+
+def test_owner_returns_the_main_package_for_a_file_list_option() -> None:
+    assert rule._owner('-f demo.lang', 'fonts-demo') == 'fonts-demo'
+
+
+def test_location_returns_empty_segments_for_a_macro_only_text() -> None:
+    assert rule._location('%{_datadir}') == ('', [])
+
+
+def test_location_keeps_fontconfig_without_conf_avail() -> None:
+    assert rule._location(
+        '/usr/share/fontconfig/conf.d/demo.conf',
+    ) == ('fontconfig', ['conf.d', 'demo.conf'])
+
+
+def test_ships_font_ignores_a_comment_line() -> None:
+    assert rule._ships_font(
+        '# /usr/share/fonts/truetype/demo.ttf',
+    ) is False
+
+
+def test_ships_font_accepts_a_macro_call() -> None:
+    assert rule._ships_font('%install_fonts *.ttf demo') is True
+
+
+def test_trailing_extension_rejects_an_empty_or_long_extension() -> None:
+    assert rule._trailing_extension('demo.') is None
+    assert rule._trailing_extension('demo.abcdefg') is None
+
+
+def test_comments_in_install_and_files_bodies_are_ignored(
+    tmp_path: Path,
+) -> None:
+    content = CLEAN_PATHS.replace(
+        'mkdir -p', '# a comment\nmkdir -p',
+    ).replace(
+        '%license LICENSE', '# a comment\n%license LICENSE',
+    )
+    assert CHECK(_write(tmp_path, content)) == []

@@ -3,7 +3,7 @@
 The packaging guidelines describe subpackaging in the ``Subpackaging and
 Splitting Rules`` section of the main guidelines, and the
 ``SplitPackage`` supplement adds the file placement rules that the section
-only summarises. Together they supply five checkpoints:
+only summarises. Together they supply six checkpoints:
 
 * P1 - a subpackage name uses ``-`` as its separator.
 * P2 - development content is packaged in the ``-devel`` subpackage.
@@ -11,6 +11,7 @@ only summarises. Together they supply five checkpoints:
 * P4 - the unversioned ``lib*.so`` link lives in the ``-devel``
   subpackage.
 * P5 - a subpackage that requires its base package pins the version.
+* P6 - an explicitly named subpackage starts with the main package name.
 
 The strength of the underlying wording differs, so each checkpoint names
 its source:
@@ -33,6 +34,14 @@ its source:
 * P5 is MUST level. The supplement's ``Subpackage dependency`` note says
   that a subpackage depending on its base package must use the strict
   ``%{name}%{?_isa} = %{version}-%{release}`` form.
+* P6 is MUST level. The supplement says a subpackage name must have the
+  shape ``%{name}-<feature>``. A bare suffix satisfies the shape by
+  construction, so the checkpoint reads only an explicit ``%package -n``
+  name and reports one that does not start with the main package name. A
+  Rust feature subpackage (``%{name}+serde``) and a name hidden behind
+  another macro are skipped, because the former is the supplement's
+  documented carve out and the latter cannot be resolved without expanding
+  the macro.
 
 Deliberately out of scope, each because the clause is not statically
 decidable from the spec alone. Clause 1 says to split by functional
@@ -480,6 +489,45 @@ def _check_name(
     return errors
 
 
+def _check_name_prefix(
+    main: str | None,
+    blocks: list[_PackageBlock],
+) -> list[str]:
+    """P6: an explicit subpackage name starts with the main package name.
+
+    Only a ``%package -n`` header is read. A bare suffix such as
+    ``%package devel`` becomes ``<main>-devel`` by construction, so it
+    already has the documented shape. A name that repeats a wrong
+    separator is left to P1, which reports the separator itself. A Rust
+    feature subpackage carries the ``+`` carve out, and a name hidden
+    behind another macro cannot be resolved without expanding it.
+    """
+    if main is None:
+        return []
+    errors: list[str] = []
+    for block in blocks:
+        if block.mode != 'n' or block.value is None:
+            continue
+        name = block.value
+        if '+' in name or name == main:
+            continue
+        if RE_MACRO.search(name) is not None:
+            # A name hidden behind another macro cannot be resolved. The
+            # "%{name}" spelling already carries the prefix.
+            continue
+        tail = name[len(main):] if name.startswith(main) else name
+        if any(char in tail for char in '_.'):
+            # P1 reports the separator and is the more useful finding.
+            continue
+        if name.startswith(main + '-'):
+            continue
+        errors.append(
+            f'subpackage {name} (line {block.line}) does not start with '
+            f'the main package name; write "{main}-<feature>"',
+        )
+    return errors
+
+
 def _check_dev_files(
     main: str | None,
     blocks: list[_FilesBlock],
@@ -640,6 +688,7 @@ def _check_spec_subpackaging_ext(
     filename: str,
     *,
     check_name: bool = True,
+    check_name_prefix: bool = True,
     check_dev_files: bool = True,
     check_versioned_library: bool = True,
     check_unversioned_link: bool = True,
@@ -676,6 +725,8 @@ def _check_spec_subpackaging_ext(
     errors: list[str] = []
     if check_name:
         errors.extend(_check_name(main, packages))
+    if check_name_prefix:
+        errors.extend(_check_name_prefix(main, packages))
     if check_dev_files:
         errors.extend(_check_dev_files(main, files, dev_name, undecidable))
     if check_versioned_library:
@@ -697,10 +748,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
             'Check the openRuyi subpackaging clauses of a spec file: the '
-            'name separator of a subpackage, the package that holds the '
-            'development content, the package that holds each class of '
-            'shared library, and the version pin of a subpackage that '
-            'requires its base package.'
+            'name separator and prefix of a subpackage, the package that '
+            'holds the development content, the package that holds each '
+            'class of shared library, and the version pin of a subpackage '
+            'that requires its base package.'
         ),
     )
     parser.add_argument('filenames', nargs='*', help='spec files to check')
@@ -708,6 +759,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         '--no-check-name',
         action='store_true',
         help='skip the separator check on subpackage names',
+    )
+    parser.add_argument(
+        '--no-check-name-prefix',
+        action='store_true',
+        help='skip the check that a subpackage name starts with the main '
+             'package name',
     )
     parser.add_argument(
         '--no-check-dev-files',
@@ -736,6 +793,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         errors = _check_spec_subpackaging_ext(
             filename,
             check_name=not args.no_check_name,
+            check_name_prefix=not args.no_check_name_prefix,
             check_dev_files=not args.no_check_dev_files,
             check_versioned_library=not args.no_check_versioned_library,
             check_unversioned_link=not args.no_check_unversioned_link,

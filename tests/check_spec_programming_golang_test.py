@@ -138,6 +138,14 @@ def _single_error(tmp_path: Path, content: str) -> str:
     return messages[0]
 
 
+def _with_macro(content: str, definition: str) -> str:
+    return content.replace(
+        'BuildRequires:  go(github.com/stretchr/testify)\n',
+        'BuildRequires:  go(github.com/stretchr/testify)\n\n'
+        f'{definition}\n',
+    )
+
+
 # --------------------------------------------------------------------------
 # Scope - only a spec that declares a Go build system is judged.
 # --------------------------------------------------------------------------
@@ -436,6 +444,7 @@ def test_test_include_with_several_libraries_is_reported(
     content = CLEAN_LIBRARY_SPEC.replace(
         'BuildRequires:  go(github.com/stretchr/testify)\n',
         'BuildRequires:  go(github.com/stretchr/testify)\n\n'
+        '# Explain why the test include is used.\n'
         '%define go_test_include %{shrink:\n'
         '    %{go_import_path}\n'
         '    github.com/spf13/afero\n'
@@ -449,6 +458,7 @@ def test_test_include_of_one_library_passes(tmp_path: Path) -> None:
     content = CLEAN_LIBRARY_SPEC.replace(
         'BuildRequires:  go(github.com/stretchr/testify)\n',
         'BuildRequires:  go(github.com/stretchr/testify)\n\n'
+        '# Explain why the test include is used.\n'
         '%define go_test_include %{shrink:\n'
         '    %{go_import_path}\n'
         '    %{go_import_path}/internal\n'
@@ -461,6 +471,7 @@ def test_test_include_checker_can_be_disabled(tmp_path: Path) -> None:
     content = CLEAN_LIBRARY_SPEC.replace(
         'BuildRequires:  go(github.com/stretchr/testify)\n',
         'BuildRequires:  go(github.com/stretchr/testify)\n\n'
+        '# Explain why the test include is used.\n'
         '%define go_test_include %{shrink:\n'
         '    %{go_import_path}\n'
         '    github.com/spf13/afero\n'
@@ -468,6 +479,73 @@ def test_test_include_checker_can_be_disabled(tmp_path: Path) -> None:
     )
     assert CHECK_EXT(
         _write(tmp_path, content), check_test_include=False,
+    ) == []
+
+
+# --------------------------------------------------------------------------
+# C11 - a Go test macro definition carries a comment above it.
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ('macro', 'value'),
+    [
+        ('go_test_exclude', 'github.com/spf13/afero'),
+        ('go_test_exclude_glob', 'github.com/spf13/*'),
+        ('go_test_include', '%{go_import_path}'),
+        ('go_test_include_glob', '%{go_import_path}/...'),
+        ('go_test_ignore_failure', '1'),
+    ],
+)
+def test_test_macro_without_comment_is_reported(
+    tmp_path: Path, macro: str, value: str,
+) -> None:
+    content = _with_macro(CLEAN_LIBRARY_SPEC, f'%define {macro} {value}')
+    message = _single_error(tmp_path, content)
+    assert f'test macro "{macro}"' in message
+    assert 'has no comment directly above it' in message
+
+
+def test_test_macro_with_comment_passes(tmp_path: Path) -> None:
+    content = _with_macro(
+        CLEAN_LIBRARY_SPEC,
+        '# Keep the repository itself in the test include.\n'
+        '%define go_test_include %{go_import_path}',
+    )
+    assert CHECK(_write(tmp_path, content)) == []
+
+
+def test_comment_separated_by_a_blank_line_does_not_count(
+    tmp_path: Path,
+) -> None:
+    content = _with_macro(
+        CLEAN_LIBRARY_SPEC,
+        '# Keep the repository itself in the test include.\n'
+        '\n'
+        '%define go_test_include %{go_import_path}',
+    )
+    message = _single_error(tmp_path, content)
+    assert 'has no comment directly above it' in message
+
+
+def test_global_definition_is_checked(tmp_path: Path) -> None:
+    content = _with_macro(
+        CLEAN_LIBRARY_SPEC,
+        '%global go_test_ignore_failure 1',
+    )
+    message = _single_error(tmp_path, content)
+    assert 'test macro "go_test_ignore_failure"' in message
+
+
+def test_test_macro_comment_checker_can_be_disabled(
+    tmp_path: Path,
+) -> None:
+    content = _with_macro(
+        CLEAN_LIBRARY_SPEC,
+        '%define go_test_include %{go_import_path}',
+    )
+    assert CHECK_EXT(
+        _write(tmp_path, content), check_test_macro_comment=False,
     ) == []
 
 
@@ -564,3 +642,240 @@ def test_main_reports_nothing_for_an_ignored_spec(
     path = _write(tmp_path, OTHER_BUILD_SYSTEM_SPEC)
     assert rule.main([path]) == 0
     assert capsys.readouterr().out == ''
+
+
+# --------------------------------------------------------------------------
+# Helper branches
+# --------------------------------------------------------------------------
+
+
+def test_derived_names_rejects_a_path_without_a_repository_segment() -> None:
+    assert rule._derived_names('github.com') is None
+    assert rule._derived_names('example.com/foo') is None
+
+
+def test_matches_derived_accepts_the_tail_of_a_candidate() -> None:
+    candidates = rule._derived_names('google.golang.org/api')
+    assert candidates == [('go-google-api', [])]
+    assert rule._matches_derived('go-google-api-support', candidates)
+
+
+def test_dependency_names_treats_with_as_a_joiner() -> None:
+    assert rule._dependency_names('foo with bar') == {'foo'}
+
+
+def test_dependency_names_skips_an_operator_and_its_version() -> None:
+    assert rule._dependency_names('foo >= 1.0') == {'foo'}
+
+
+def test_entry_path_skips_a_non_text_directive() -> None:
+    assert rule._entry_path('%doc /usr/lib/foo') is None
+
+
+def test_entry_path_skips_an_unclosed_directive_argument() -> None:
+    assert rule._entry_path('%attr(0644 /usr/lib/foo') is None
+
+
+def test_entry_path_strips_text_directives() -> None:
+    assert rule._entry_path('%attr(0644,root,root) /usr/lib/foo') == \
+        '/usr/lib/foo'
+
+
+def test_go_capabilities_skips_a_non_capability_item() -> None:
+    package = rule._Package(
+        '', 0, [('Provides', 'go(foo), other', 1)], [],
+    )
+    assert rule._go_capabilities(package, {}) == [('foo', 1, 'go(foo)')]
+
+
+def test_conflicts_capabilities_falls_back_to_the_first_token() -> None:
+    package = rule._Package('', 0, [('Conflicts', 'some-name >= 1', 3)], [])
+    assert rule._conflicts_capabilities([package], {}) == {'some-name'}
+
+
+def test_go_system_requires_a_build_system() -> None:
+    with pytest.raises(ValueError):
+        rule._go_system_of({})
+
+
+def test_files_location_skips_a_subpackage_without_capabilities() -> None:
+    main = rule._Package('', 0, [], [])
+    sub = rule._Package('%package sub', 2, [], [(4, '/usr/lib/foo')])
+    assert rule._check_files_location([main, sub], {}) == []
+
+
+def test_files_location_skips_a_documentation_entry() -> None:
+    main = rule._Package('', 0, [], [])
+    sub = rule._Package(
+        '%package sub', 2, [('Provides', 'go(example.com/x)', 3)],
+        [(4, '%doc README')],
+    )
+    assert rule._check_files_location([main, sub], {}) == []
+
+
+def test_capability_version_skips_a_non_go_provides_item() -> None:
+    package = rule._Package('', 0, [('Provides', 'foo', 1)], [])
+    assert rule._check_capability_version([package]) == []
+
+
+def test_package_name_returns_early_without_capabilities() -> None:
+    main = rule._Package('', 0, [('Name', 'go-any', 2)], [])
+    systems = {rule.GOLANGMODULES: 1}
+    assert rule._check_package_name(systems, [main], {}) == []
+
+
+def test_package_name_returns_early_for_a_macro_name() -> None:
+    main = rule._Package(
+        '', 0,
+        [('Name', 'go-%{name}', 2), ('Provides', 'go(example.com/x)', 3)],
+        [],
+    )
+    systems = {rule.GOLANGMODULES: 1}
+    assert rule._check_package_name(systems, [main], {}) == []
+
+
+def test_binary_name_skips_a_header_without_a_name() -> None:
+    main = rule._Package('', 0, [], [])
+    sub = rule._Package('%package', 2, [], [])
+    systems = {rule.GOLANG: 1}
+    assert rule._check_binary_name(systems, [main, sub], {}) == []
+
+
+def test_read_error_for_a_directory(tmp_path: Path) -> None:
+    errors = CHECK(str(tmp_path))
+    assert len(errors) == 1, errors
+    assert 'Errno' in errors[0] or 'Is a directory' in errors[0], errors
+
+
+def test_capability_index_skips_bad_inputs(tmp_path: Path) -> None:
+    good = _write(tmp_path, CLEAN_LIBRARY_SPEC, 'good.spec')
+    with_macro = _write(
+        tmp_path,
+        CLEAN_LIBRARY_SPEC.replace(
+            'go(%{go_import_path})', 'go(%{undefined_macro})',
+        ),
+        'macro.spec',
+    )
+    generic = _write(
+        tmp_path,
+        'Name:           plain\nVersion:        1.0\n'
+        'Release:        %autorelease\nSummary:        Plain\n'
+        'License:        MIT\n%description\nPlain.\n',
+        'plain.spec',
+    )
+    index = rule._capability_index(
+        [good, with_macro, generic, str(tmp_path)],
+    )
+    assert '%' not in ''.join(index.provided)
+    assert index.provided['github.com/jpillora/backoff'] == {good}
+
+
+def test_non_utf8_spec_is_reported(tmp_path: Path) -> None:
+    path = tmp_path / 'bad.spec'
+    path.write_bytes(b'%files\n\xff\xfe\n')
+    errors = CHECK(str(path))
+    assert len(errors) == 1, errors
+    assert 'file is not valid UTF-8' in errors[0], errors
+
+
+def test_macro_continuation_is_joined() -> None:
+    macros = rule._definitions(['%define x foo ' + '\\', ' bar'])
+    assert macros['x'].value == 'foo  bar'
+
+
+def test_unclosed_macro_at_end_of_file_is_kept() -> None:
+    macros = rule._definitions(['%define x {'])
+    assert 'x' in macros
+
+
+def test_expansion_stops_at_the_depth_limit() -> None:
+    macros = {}
+    for index in range(12):
+        macros[f'm{index}'] = rule._Macro(f'%{{m{index + 1}}}', index + 1)
+    assert '%' in rule._expand('%{m0}', macros)
+
+
+def test_macro_block_lines_are_skipped_when_splitting_packages() -> None:
+    packages = rule._packages_of(['Name: {', 'junk', '}'])
+    assert len(packages) == 1
+    assert packages[0].fields == [('Name', '{', 1)]
+
+
+def test_files_with_a_file_list_belongs_to_the_main_package() -> None:
+    packages = rule._packages_of(['%files -f x.lang'])
+    assert len(packages) == 1
+
+
+def test_files_with_an_unknown_name_belongs_to_the_last_package() -> None:
+    packages = rule._packages_of(
+        ['%package sub', '%files -n missing'],
+    )
+    assert len(packages) == 2
+
+
+def test_shared_import_path_skips_unique_and_macro_paths(
+    tmp_path: Path,
+) -> None:
+    macro_spec = _write(
+        tmp_path,
+        CLEAN_LIBRARY_SPEC.replace(
+            'go(%{go_import_path})', 'go(%{undefined_macro})',
+        ),
+        'macro.spec',
+    )
+    unique_spec = _write(tmp_path, LIBRARY_WITH_SUBPACKAGE_SPEC, 'u.spec')
+    capabilities = rule._capability_index([macro_spec, unique_spec])
+    assert CHECK_EXT(
+        macro_spec,
+        check_toolchain=False,
+        check_macros_package=False,
+        check_virtual_dependency=False,
+        check_capability_version=False,
+        check_files_location=False,
+        check_package_name=False,
+        check_binary_name=False,
+        check_test_include=False,
+        check_test_macro_comment=False,
+        capabilities=capabilities,
+    ) == []
+    assert CHECK_EXT(
+        unique_spec,
+        check_toolchain=False,
+        check_macros_package=False,
+        check_virtual_dependency=False,
+        check_capability_version=False,
+        check_files_location=False,
+        check_package_name=False,
+        check_binary_name=False,
+        check_test_include=False,
+        check_test_macro_comment=False,
+        capabilities=capabilities,
+    ) == []
+
+
+def test_every_check_can_be_disabled_at_once(tmp_path: Path) -> None:
+    path = _write(tmp_path, LIBRARY_WITH_SUBPACKAGE_SPEC)
+    assert CHECK_EXT(
+        path,
+        check_toolchain=False,
+        check_macros_package=False,
+        check_virtual_dependency=False,
+        check_capability_version=False,
+        check_files_location=False,
+        check_package_name=False,
+        check_binary_name=False,
+        check_test_include=False,
+        check_test_macro_comment=False,
+        check_shared_import_path=False,
+    ) == []
+
+
+def test_main_builds_the_index_for_several_files(tmp_path: Path) -> None:
+    first = _write(tmp_path, LIBRARY_WITH_SUBPACKAGE_SPEC, 'first.spec')
+    second = _write(tmp_path, LIBRARY_WITH_SUBPACKAGE_SPEC, 'second.spec')
+    assert rule.main([first, second]) == 1
+
+
+def test_files_with_an_unknown_option_belongs_to_the_main_package() -> None:
+    packages = rule._packages_of(['%files --exclude x'])
+    assert len(packages) == 1

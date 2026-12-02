@@ -36,7 +36,7 @@ openruyi-precommit-hooks/
 │   ├── _spdx_ids.py                # vendored SPDX identifier data
 │   ├── check_spec_header.py
 │   ├── check_spec_basic_fields.py
-│   └── ...                         # one module per hook (32 total)
+│   └── ...                         # one module per hook (38 total)
 ├── scripts/                        # repository-internal checks
 │   ├── __init__.py
 │   ├── check_no_chinese.py

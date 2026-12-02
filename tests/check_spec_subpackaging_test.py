@@ -264,6 +264,49 @@ def test_p1_can_be_disabled(tmp_path: Path) -> None:
     assert _check_spec_subpackaging_ext(path, check_name=False) == []
 
 
+# -- P6 name prefix ----------------------------------------------------------
+
+def test_p6_unprefixed_explicit_name_is_reported(
+    tmp_path: Path,
+) -> None:
+    content = (
+        CLEAN_SPEC
+        .replace('%package devel', '%package -n bar-devel', 1)
+        .replace('%files devel', '%files -n bar-devel', 1)
+    )
+    errors = _check_spec_subpackaging(_write(tmp_path, content))
+    assert len(errors) == 1, errors
+    assert 'does not start with the main package name' in errors[0]
+    assert 'write "foo-<feature>"' in errors[0]
+
+
+def test_p6_prefixed_explicit_name_passes(tmp_path: Path) -> None:
+    content = (
+        CLEAN_SPEC
+        .replace('%package devel', '%package -n foo-devel', 1)
+        .replace('%description devel', '%description -n foo-devel', 1)
+        .replace('%files devel', '%files -n foo-devel', 1)
+    )
+    assert _check_spec_subpackaging(_write(tmp_path, content)) == []
+
+
+def test_p6_rust_feature_name_is_skipped(tmp_path: Path) -> None:
+    errors = _check_spec_subpackaging(
+        _write(tmp_path, RUST_FEATURE_SPEC),
+    )
+    assert errors == []
+
+
+def test_p6_can_be_disabled(tmp_path: Path) -> None:
+    content = (
+        CLEAN_SPEC
+        .replace('%package devel', '%package -n bar-devel', 1)
+        .replace('%files devel', '%files -n bar-devel', 1)
+    )
+    path = _write(tmp_path, content)
+    assert _check_spec_subpackaging_ext(path, check_name_prefix=False) == []
+
+
 # -- P2 development content --------------------------------------------------
 
 @pytest.mark.parametrize(

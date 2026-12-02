@@ -2,7 +2,7 @@
 
 The packaging guidelines describe the patch policy in two places: the
 ``Patch and %patchlist (optional)`` section of the main guidelines and the
-dedicated ``Patch`` supplement page. Together they supply five checkpoints:
+dedicated ``Patch`` supplement page. Together they supply six checkpoints:
 
 * P1 - every declaration group has one comment line above it.
 * P2 - every patch file name starts with four digits.
@@ -11,6 +11,8 @@ dedicated ``Patch`` supplement page. Together they supply five checkpoints:
 * P5 - ``%patchlist`` sits above ``%description``.
 * P6 - ``Patch`` sits below ``BuildSystem`` and above ``BuildOption``, or
   above ``BuildRequires``.
+* P7 - a hand-written ``%prep`` that applies a patch manually carries a
+  comment explaining why the declarative form cannot be used.
 
 The strength of the underlying wording differs, so each checkpoint names its
 source:
@@ -33,16 +35,25 @@ source:
   relative order list of the main guidelines puts ``Patch`` between
   ``BuildSystem`` and ``BuildOption``. The same list supplies the lower
   bound, so a ``Patch`` written above ``BuildSystem`` is reported too.
+* P7 is MUST level. The supplement says a patch may be applied by hand only
+  when it cannot be expressed declaratively, and that the spec must then
+  comment on the reason. The checkpoint reads a ``%patch`` macro, a
+  ``patch`` command or a ``git apply``/``git am`` command inside ``%prep``
+  and requires at least one full-line comment in the section or directly
+  above its header. A ``%autosetup``/``%autopatch`` section is declarative
+  and is not reported.
 
 Deliberately out of scope, each because the clause does not reach it or
 because the judgement is not static: whether a patch is actually applied
 during ``%prep``; the correct strip level, which is ``-p1`` by default;
-whether ``BuildOption(prep)`` or a hand-written ``%prep`` is justified;
-whether a patch is truly upstream, backported or package specific, which
-would need the patch payload and its upstream history; whether a submission
-comment carries a real pull request link; and whether a patch is stale
-against the current upstream version. The name of a patch file is only
-compared against the documented shape, never against its real purpose.
+whether ``BuildOption(prep)`` or a hand-written ``%prep`` is justified,
+which is the packager's judgement that P7 only asks to record; whether a
+comment is a good reason rather than a placeholder; whether a patch is
+truly upstream, backported or package specific, which would need the patch
+payload and its upstream history; whether a submission comment carries a
+real pull request link; and whether a patch is stale against the current
+upstream version. The name of a patch file is only compared against the
+documented shape, never against its real purpose.
 
 The "a patch that explains itself needs no comment" escape hatch of P1 is
 also out of scope, because deciding it needs the patch payload. A team that
@@ -94,6 +105,42 @@ RE_BUILD_SYSTEM = re.compile(r'^BuildSystem\s*:')
 
 # The section that the "%patchlist" block has to precede.
 RE_DESCRIPTION = re.compile(r'^%description\b')
+
+# A "%prep" section header and the closed set of sections that end it.
+RE_PREP = re.compile(r'^%prep\b')
+RE_SECTION = re.compile(r'^%([a-z]\w*)\b')
+KNOWN_SECTIONS: frozenset[str] = frozenset({
+    '%description',
+    '%package',
+    '%prep',
+    '%conf',
+    '%build',
+    '%install',
+    '%check',
+    '%clean',
+    '%files',
+    '%changelog',
+    '%pre',
+    '%post',
+    '%preun',
+    '%postun',
+    '%pretrans',
+    '%posttrans',
+    '%triggerprein',
+    '%triggerin',
+    '%triggerun',
+    '%triggerpostun',
+    '%verifyscript',
+    '%generate_buildrequires',
+})
+
+# A patch applied by hand inside "%prep". A "%patchlist"/"%autopatch" line
+# is not a manual application and is deliberately not matched.
+RE_MANUAL_PATCH = re.compile(
+    r'(?:^|[;&|]\s*)'
+    r'(?:%patch(?:\d+|\s|$)|%\{__patch\}|(?:/usr/bin/)?patch\s|'
+    r'git\s+(?:apply|am)\b)',
+)
 
 # The documented range of a patch file type prefix.
 PREFIX_MIN = 1
@@ -354,6 +401,65 @@ def _check_patch_position(
     return errors
 
 
+def _is_section(line: str) -> str | None:
+    """Return the known section name on this line, or None."""
+    match = RE_SECTION.match(line)
+    if match is None:
+        return None
+    section = '%' + match.group(1)
+    if section in KNOWN_SECTIONS:
+        return section
+    return None
+
+
+def _prep_span(lines: list[str]) -> tuple[int, int] | None:
+    """Return the half-open span of the ``%prep`` section, or None."""
+    for index, line in enumerate(lines):
+        if RE_PREP.match(line) is None:
+            continue
+        end = next(
+            (
+                offset for offset in range(index + 1, len(lines))
+                if _is_section(lines[offset]) is not None
+            ),
+            len(lines),
+        )
+        return index, end
+    return None
+
+
+def _check_prep_comment(lines: list[str]) -> list[str]:
+    """P7: a manual patch application in ``%prep`` carries a reason."""
+    span = _prep_span(lines)
+    if span is None:
+        return []
+    start, end = span
+    manual = None
+    for index in range(start + 1, end):
+        stripped = lines[index].strip()
+        if not stripped or stripped.startswith('#'):
+            continue
+        if RE_MANUAL_PATCH.search(stripped) is not None:
+            manual = index
+            break
+    if manual is None:
+        return []
+    commented = any(
+        lines[index].lstrip().startswith('#')
+        for index in range(start + 1, manual)
+    )
+    if not commented and start >= 1:
+        commented = lines[start - 1].lstrip().startswith('#')
+    if commented:
+        return []
+    return [
+        f'%prep (line {start + 1}) applies a patch manually '
+        f'(line {manual + 1}) but has no comment explaining why the '
+        'declarative form cannot be used; add a comment above the manual '
+        'application',
+    ]
+
+
 def _check_spec_patch_patchlist_ext(
     filename: str,
     *,
@@ -361,6 +467,7 @@ def _check_spec_patch_patchlist_ext(
     check_naming: bool = True,
     check_patchlist: bool = True,
     check_position: bool = True,
+    check_prep_comment: bool = True,
 ) -> list[str]:
     lines, error = _read_lines(filename)
     if error is not None:
@@ -413,6 +520,9 @@ def _check_spec_patch_patchlist_ext(
     if check_position:
         errors.extend(_check_patch_position(lines, fields))
 
+    if check_prep_comment:
+        errors.extend(_check_prep_comment(lines))
+
     return _dedup([f'{filename}: {err}' for err in errors])
 
 
@@ -448,6 +558,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         help='do not report a Patch field below BuildOption or '
              'BuildRequires',
     )
+    parser.add_argument(
+        '--no-check-prep-comment',
+        action='store_true',
+        help='do not report a manual patch application in %%prep without a '
+             'reason comment',
+    )
     args = parser.parse_args(argv)
 
     ret = 0
@@ -458,6 +574,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             check_naming=not args.no_check_naming,
             check_patchlist=not args.no_check_patchlist,
             check_position=not args.no_check_position,
+            check_prep_comment=not args.no_check_prep_comment,
         )
         if errors:
             ret = 1

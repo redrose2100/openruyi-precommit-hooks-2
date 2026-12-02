@@ -17,6 +17,8 @@ S3. A source that resolves to an ``http`` or ``https`` URL must be
     immediately preceded by a ``#!RemoteAsset:`` comment.
 S4. That ``#!RemoteAsset:`` comment must carry a ``sha256:`` checksum on
     the same line, because an HTTP source without one cannot be verified.
+    A version-control fetch is exempt, because its archive is produced at
+    build time and has no upstream checksum.
 S5. A ``#!RemoteAsset:`` whose value is a version-control fetch such as
     ``git+https://...`` must be followed by ``#!CreateArchive``, because
     the archive does not exist upstream and must be produced at build time.
@@ -34,6 +36,13 @@ S10. A SourceForge download must use ``downloads.sourceforge.net``. The
 S11. A source that resolves to an ``http`` or ``https`` URL must end with a
     file name; a URL whose last path segment is empty names a directory,
     and rpm cannot derive a tarball from it.
+S12. A ``%sourcelist`` block must be written alone on its line and must be
+    followed by at least one file.
+S13. A ``*.googlesource.com`` archive is generated dynamically and has no
+    stable checksum, so it must be fetched from a Git tag: the
+    ``#!RemoteAsset:`` value must be a version-control fetch whose URL
+    carries a ``#<tag>`` fragment, followed by ``#!CreateArchive``. S3, S4
+    and S11 do not apply to such a source; S13 owns the finding instead.
 
 S3 resolves a ``%{url}`` prefix against the ``URL`` field before deciding,
 because reusing ``%{url}`` is the documented and preferred form. A value
@@ -124,6 +133,17 @@ _RE_VCS_FETCH = re.compile(
     r'^(?:git|hg|svn|bzr|cvs)(?:\+|:)',
     re.IGNORECASE,
 )
+
+# The host part of a URL, with or without a scheme. It is applied to a VCS
+# fetch after the "git+"/"git:" prefix has been removed, so "git://host",
+# "git+https://host" and "git:https://host" all yield "host".
+_RE_URL_HOST = re.compile(r'^(?:[A-Za-z][A-Za-z0-9+.\-]*:)?//([^/?#\s]+)')
+
+# The domain whose archives are generated dynamically and cannot be pinned
+# by a checksum. The document writes it as "*.googlesource.com", so the
+# bare domain and a lookalike such as "googlesource.com.example.org" do not
+# match.
+GOOGLESOURCE_SUFFIX = '.googlesource.com'
 
 # A macro reference, "%{name}" or the conditional "%{?flag:text}". Removed
 # before a query string is looked for, because the "?" of a conditional
@@ -303,6 +323,49 @@ def _remote_before(
     return None
 
 
+def _is_googlesource(host: str) -> bool:
+    """Return whether a host belongs to the Google Open Source domain."""
+    return host.lower().endswith(GOOGLESOURCE_SUFFIX)
+
+
+def _googlesource_source(value: str, url_field: str) -> str | None:
+    """Return the googlesource host of an HTTP(S) source, or None."""
+    if _network_scheme(value, url_field) is None:
+        return None
+    match = _RE_ABSOLUTE.match(_resolve_url(value, url_field))
+    if match is None:
+        return None
+    host = match.group(2)
+    return host if _is_googlesource(host) else None
+
+
+def _vcs_payload_host(payload: str) -> str | None:
+    """Return the host of a version-control fetch value, or None."""
+    prefix = _RE_VCS_FETCH.match(payload)
+    if prefix is None:
+        return None
+    match = _RE_URL_HOST.match(payload[prefix.end():])
+    return match.group(1) if match is not None else None
+
+
+def _payload_host(payload: str) -> str | None:
+    """Return the host of an HTTP(S) RemoteAsset payload, or None."""
+    match = _RE_ABSOLUTE.match(payload)
+    if match is None:
+        return None
+    if match.group(1).lower() not in ('http', 'https'):
+        return None
+    return match.group(2)
+
+
+def _vcs_tag(payload: str) -> str | None:
+    """Return the ``#<tag>`` fragment of a version-control fetch."""
+    if '#' not in payload:
+        return None
+    tag = payload.rsplit('#', 1)[1].strip()
+    return tag or None
+
+
 def _check_duplicate_index(
     sources: list[SourceDecl],
 ) -> list[str]:
@@ -341,11 +404,16 @@ def _check_remote_asset_present(
     lines: list[str],
     sources: list[SourceDecl],
     url_field: str,
+    skip_googlesource: bool = True,
 ) -> list[str]:
     """S3: an HTTP(S) source needs a ``#!RemoteAsset:`` right above it."""
     errors: list[str] = []
     for name, value, _, line in sources:
         if _network_scheme(value, url_field) is None:
+            continue
+        if skip_googlesource and (
+            _googlesource_source(value, url_field) is not None
+        ):
             continue
         if _remote_before(lines, line - 1) is not None:
             continue
@@ -361,16 +429,29 @@ def _check_checksum(
     lines: list[str],
     sources: list[SourceDecl],
     url_field: str,
+    skip_googlesource: bool = True,
 ) -> list[str]:
     """S4: the ``#!RemoteAsset:`` of an HTTP(S) source needs a sha256."""
     errors: list[str] = []
     for name, value, _, line in sources:
         if _network_scheme(value, url_field) is None:
             continue
+        if skip_googlesource and (
+            _googlesource_source(value, url_field) is not None
+        ):
+            continue
         remote = _remote_before(lines, line - 1)
         if remote is None:
             continue
         payload, remote_line = remote
+        if _RE_VCS_FETCH.match(payload) is not None:
+            continue
+        payload_host = _payload_host(payload)
+        if (
+            skip_googlesource and payload_host is not None and
+            _is_googlesource(payload_host)
+        ):
+            continue
         if _RE_SHA256.match(payload) is not None:
             continue
         if not payload:
@@ -528,6 +609,7 @@ def _check_sourceforge(
 def _check_file_name(
     sources: list[SourceDecl],
     url_field: str,
+    skip_googlesource: bool = True,
 ) -> list[str]:
     """S11: an HTTP(S) source URL must yield a file name for rpm.
 
@@ -544,6 +626,10 @@ def _check_file_name(
     errors: list[str] = []
     for name, value, _, line in sources:
         if _network_scheme(value, url_field) is None:
+            continue
+        if skip_googlesource and (
+            _googlesource_source(value, url_field) is not None
+        ):
             continue
         plain = _strip_macros(_resolve_url(value, url_field))
         if '#' in plain:
@@ -590,11 +676,66 @@ def _check_source_list(
     return errors
 
 
+def _googlesource_hint(host: str) -> str:
+    """Return the VCS fetch shape S13 asks for, using the real host."""
+    return (
+        f'"#!RemoteAsset:  git+https://{host}/<project>#<tag>" followed by '
+        '"#!CreateArchive"; such an archive has no stable sha256'
+    )
+
+
+def _check_googlesource(
+    lines: list[str],
+    sources: list[SourceDecl],
+    url_field: str,
+) -> list[str]:
+    """S13: a googlesource archive must come from a Git tag."""
+    errors: list[str] = []
+    for name, value, _, line in sources:
+        source_host = _googlesource_source(value, url_field)
+        if source_host is not None:
+            errors.append(
+                f'{name} (line {line}) downloads a dynamically generated '
+                f'archive from "{source_host}"; fetch the source from a Git '
+                f'tag instead, as in {_googlesource_hint(source_host)}',
+            )
+            continue
+
+        remote = _remote_before(lines, line - 1)
+        if remote is None:
+            continue
+        payload, remote_line = remote
+
+        if _RE_VCS_FETCH.match(payload) is not None:
+            host = _vcs_payload_host(payload)
+            if host is None or not _is_googlesource(host):
+                continue
+            if _vcs_tag(payload) is not None:
+                continue
+            errors.append(
+                f'"#!RemoteAsset: {payload}" (line {remote_line}) fetches '
+                f'from "{host}" without a Git tag; append "#<tag>" so the '
+                'source is reproducible',
+            )
+            continue
+
+        host = _payload_host(payload)
+        if host is None or not _is_googlesource(host):
+            continue
+        errors.append(
+            f'"#!RemoteAsset: {payload}" (line {remote_line}) downloads a '
+            f'dynamically generated archive from "{host}"; fetch the source '
+            f'from a Git tag instead, as in {_googlesource_hint(host)}',
+        )
+    return errors
+
+
 def _check_spec_source_ext(
     filename: str,
     *,
     check_field_case: bool = True,
     check_index_sequence: bool = True,
+    check_googlesource: bool = True,
 ) -> list[str]:
     lines, error = _read_lines(filename)
     if error is not None:
@@ -609,8 +750,16 @@ def _check_spec_source_ext(
     errors: list[str] = []
     errors.extend(_check_duplicate_index(sources))
     errors.extend(_check_empty(sources))
-    errors.extend(_check_remote_asset_present(lines, sources, url_field))
-    errors.extend(_check_checksum(lines, sources, url_field))
+    errors.extend(
+        _check_remote_asset_present(
+            lines, sources, url_field, skip_googlesource=check_googlesource,
+        ),
+    )
+    errors.extend(
+        _check_checksum(
+            lines, sources, url_field, skip_googlesource=check_googlesource,
+        ),
+    )
     errors.extend(_check_create_archive_required(lines, sources))
     errors.extend(_check_create_archive_placement(lines, archives, sources))
     errors.extend(
@@ -621,8 +770,14 @@ def _check_spec_source_ext(
     if check_index_sequence:
         errors.extend(_check_index_sequence(sources))
     errors.extend(_check_sourceforge(sources, url_field))
-    errors.extend(_check_file_name(sources, url_field))
+    errors.extend(
+        _check_file_name(
+            sources, url_field, skip_googlesource=check_googlesource,
+        ),
+    )
     errors.extend(_check_source_list(lines))
+    if check_googlesource:
+        errors.extend(_check_googlesource(lines, sources, url_field))
 
     return _dedup([f'{filename}: {err}' for err in errors])
 
@@ -646,6 +801,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         action='store_false',
         help='do not report SourceN indices that skip a number',
     )
+    parser.add_argument(
+        '--no-check-googlesource',
+        dest='check_googlesource',
+        action='store_false',
+        help='do not report a googlesource archive that is not fetched '
+             'from a Git tag',
+    )
     args = parser.parse_args(argv)
 
     retv = 0
@@ -654,6 +816,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             filename,
             check_field_case=args.check_field_case,
             check_index_sequence=args.check_index_sequence,
+            check_googlesource=args.check_googlesource,
         )
         for finding in findings:
             print(finding)

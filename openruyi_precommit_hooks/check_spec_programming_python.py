@@ -49,7 +49,13 @@ Section "Dependencies" states, verbatim:
 > - If the package contains executable Python scripts, the build system
 >   automatically generates a dependency on `/usr/bin/python3`.
 
-Five checkpoints are implemented, and each one is anchored in one of those
+Section "BuildRequires: pkgconfig(python3)" states (translated):
+
+> Every package that uses Python and/or installs Python modules must add
+> `BuildRequires: pkgconfig(python3)` to its spec, even when the build does
+> not actually invoke Python.
+
+Six checkpoints are implemented, and each one is anchored in one of those
 clauses:
 
 * C1 reproduces the naming prefix for a package that ships modules.
@@ -60,13 +66,24 @@ clauses:
   to provide.
 * C5 reproduces the clause that forbids an explicit runtime dependency on
   ``python3``.
+* C6 reproduces the clause that every package using Python and/or installing
+  Python modules declares the ``pkgconfig(python3)`` build dependency.
 
-A spec is in scope when it declares ``BuildSystem: pyproject``, because that
-is the declarative build system the page describes and it is the only
-signal a spec-only linter can read to tell a Python library package from a
-C or C++ package that merely ships Python bindings. ``ceph`` builds with
-``BuildSystem: cmake`` and ``bind`` with ``BuildSystem: autotools``, so
-neither is judged even though both install Python modules.
+C1 to C5 are in scope when a spec declares ``BuildSystem: pyproject``,
+because that is the declarative build system the page describes and it is
+the only signal a spec-only linter can read to tell a Python library package
+from a C or C++ package that merely ships Python bindings. ``ceph`` builds
+with ``BuildSystem: cmake`` and ``bind`` with ``BuildSystem: autotools``, so
+neither is judged by C1 to C5 even though both install Python modules.
+
+C6 is universal. Any spec that installs into ``%{python3_sitelib}`` or
+``%{python3_sitearch}``, invokes the interpreter in a script section, or
+carries ``%python_provide`` must declare the build dependency, whatever its
+build system is. C6 is skipped for ``BuildSystem: pyproject`` because
+``check-spec-build-pyproject`` already requires the same dependency there,
+and two hooks must not report the same missing line. ``pkgconfig(python)``
+and ``python3-devel`` are accepted alongside ``pkgconfig(python3)`` because
+they provide the same interpreter.
 
 C1 and C4 are judged only on the library subset that installs modules into
 ``%{python3_sitelib}`` or ``%{python3_sitearch}``, so a command line tool
@@ -75,12 +92,11 @@ capability. C2 and C3 are judged on the specs that carry a ``python-`` name
 or a ``srcname`` macro respectively, which is the population the clause
 names.
 
-Deliberately out of scope: the ``pkgconfig(python3)`` and
-``pyproject-rpm-macros`` build dependencies (owned by
-``check-spec-build-pyproject``), the ``BuildOption(install)`` module name
-(also owned there), ``%{pyproject_files}`` in ``%files`` (owned there as
-well), whether the upstream source really publishes to PyPI (the page
-allows using another source when PyPI has no download, and a spec-only
+Deliberately out of scope: the ``pyproject-rpm-macros`` build dependency
+(owned by ``check-spec-build-pyproject``), the ``BuildOption(install)``
+module name (also owned there), ``%{pyproject_files}`` in ``%files`` (owned
+there as well), whether the upstream source really publishes to PyPI (the
+page allows using another source when PyPI has no download, and a spec-only
 linter cannot inspect the index), and the ``pypi_name`` macro (the page
 asks for it only when the download name differs from the project name,
 which the linter cannot decide).
@@ -114,9 +130,30 @@ RE_NAME = re.compile(r'^name$', re.IGNORECASE)
 RE_BUILD_SYSTEM = re.compile(r'^build-?system$', re.IGNORECASE)
 RE_PROVIDES = re.compile(r'^provides?$', re.IGNORECASE)
 RE_REQUIRES = re.compile(r'^requires?$', re.IGNORECASE)
+RE_BUILD_REQUIRES = re.compile(r'^build-?requires?$', re.IGNORECASE)
 
 # The explicit macro invocation that provides the python3- capability.
 RE_PYTHON_PROVIDE = re.compile(r'^%python_provide\b', re.MULTILINE)
+
+# The build dependency C6 asks for, in either accepted capability spelling.
+RE_PKGCONFIG_PYTHON = re.compile(
+    r'\bpkg-?config\(\s*python(?:3)?\s*\)', re.IGNORECASE,
+)
+
+# The interpreter invocation that marks a spec as a Python user, and the
+# macro spelling of the same interpreter.
+RE_PYTHON3_USE = re.compile(r'(?:%\{__python3\}|\bpython3\b)')
+
+# The sections whose commands are executed at build time. A python3 in a
+# %description or a comment is prose, not an invocation.
+_SCRIPT_SECTIONS = frozenset({
+    '%prep',
+    '%conf',
+    '%build',
+    '%install',
+    '%check',
+    '%generate_buildrequires',
+})
 
 # The two directories a Python module package installs into. Their presence
 # is the only reliable signal a spec-only linter has for "this spec ships a
@@ -574,6 +611,51 @@ def _check_python3_requires(analysis: _Analysis) -> list[str]:
     return found
 
 
+def _python3_used(lines: Sequence[str], analysis: _Analysis) -> bool:
+    """Return whether a spec uses Python or installs Python modules."""
+    if _ships_modules(analysis):
+        return True
+    if RE_PYTHON_PROVIDE.search(analysis.text) is not None:
+        return True
+    in_script = False
+    for line in lines:
+        section = _section_of(line)
+        if section is not None:
+            in_script = section in _SCRIPT_SECTIONS
+            rest = line[len(section):]
+            if in_script and RE_PYTHON3_USE.search(rest) is not None:
+                return True
+            continue
+        if in_script and RE_PYTHON3_USE.search(line) is not None:
+            return True
+    return False
+
+
+def _declares_python3_devel(analysis: _Analysis) -> bool:
+    """Return whether BuildRequires already names the Python interpreter."""
+    for value, _line in _fields_matching(analysis, RE_BUILD_REQUIRES):
+        if RE_PKGCONFIG_PYTHON.search(value) is not None:
+            return True
+        names = {
+            name.lower()
+            for name in _dependency_names(_expand(value, analysis.macros))
+        }
+        if 'python3-devel' in names:
+            return True
+    return False
+
+
+def _check_pkgconfig_python(analysis: _Analysis) -> list[str]:
+    """C6: every spec that uses Python declares pkgconfig(python3)."""
+    if _declares_python3_devel(analysis):
+        return []
+    return [
+        'spec uses Python but declares no "pkgconfig(python3)" '
+        'BuildRequires; add "BuildRequires: pkgconfig(python3)" even when '
+        'the build never invokes Python',
+    ]
+
+
 def _check_spec_programming_python_ext(
     filename: str,
     *,
@@ -582,6 +664,7 @@ def _check_spec_programming_python_ext(
     check_srcname_normalised: bool = True,
     check_python3_provides: bool = True,
     check_python3_requires: bool = True,
+    check_pkgconfig_python: bool = True,
 ) -> list[str]:
     lines, error = _read_lines(filename)
     if error is not None:
@@ -589,7 +672,8 @@ def _check_spec_programming_python_ext(
     assert lines is not None
     if not (
         check_package_name or check_srcname or check_srcname_normalised or
-        check_python3_provides or check_python3_requires
+        check_python3_provides or check_python3_requires or
+        check_pkgconfig_python
     ):
         return []
 
@@ -599,6 +683,9 @@ def _check_spec_programming_python_ext(
         if system == PYPROJECT
     }
     if not systems:
+        if check_pkgconfig_python and _python3_used(lines, analysis):
+            findings = _check_pkgconfig_python(analysis)
+            return _dedup([f'{filename}: {err}' for err in findings])
         return []
 
     system_line = next(iter(systems.values()))
@@ -657,6 +744,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         action='store_true',
         help='do not report an explicit runtime dependency on python3',
     )
+    parser.add_argument(
+        '--no-check-pkgconfig-python',
+        action='store_true',
+        help='do not report a missing pkgconfig(python3) build dependency',
+    )
     args = parser.parse_args(argv)
 
     ret = 0
@@ -668,6 +760,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             check_srcname_normalised=not args.no_check_srcname_normalised,
             check_python3_provides=not args.no_check_python3_provides,
             check_python3_requires=not args.no_check_python3_requires,
+            check_pkgconfig_python=not args.no_check_pkgconfig_python,
         )
         if errors:
             ret = 1

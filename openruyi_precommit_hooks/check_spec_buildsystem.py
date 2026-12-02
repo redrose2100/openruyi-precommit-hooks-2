@@ -11,7 +11,7 @@ The packaging guidelines define the ``BuildSystem`` field in four clauses:
    declarative build system.
 
 Those four clauses use the MUST / MUST NOT wording and only govern the
-value of the field. The rule checks six things, all of them statically:
+value of the field. The rule checks seven things, all of them statically:
 
 * S1 - the field is spelled ``BuildSystem``.
 * S2 - the value is present.
@@ -19,6 +19,8 @@ value of the field. The rule checks six things, all of them statically:
 * S4 - a field block declares the field at most once.
 * S5 - the field sits after the last source declaration of its block.
 * S6 - the field sits after ``BuildArch`` and before ``BuildRequires``.
+* S7 - the name is one of the declarative build systems the supplement
+  documents.
 
 S1, S4, S5 and S6 are stricter than a literal reading of the guidelines, and
 each one is worth naming the provenance of:
@@ -37,18 +39,21 @@ each one is worth naming the provenance of:
   ``BuildArch`` sits between the last source field and ``BuildSystem``,
   which is where the "after ``BuildArch``" half of S6 comes from.
 
+S7 rests on clause 4 and on the ``BuildSystems`` supplement, which documents
+one page per supported system. The main spec deliberately does not maintain
+the list, so the rule keeps its own constant and must be updated when the
+supplement gains a system. That maintenance cost is why the checkpoint has
+an off switch.
+
 Deliberately out of scope, each because the clause does not reach it or
 because the judgement is not static: the field is conditional, so a missing
 ``BuildSystem`` is never a finding and a spec that builds entirely through
-explicit sections is legitimate; the main spec states that it does not
-maintain the list of usable build system names, so a hardcoded whitelist
-would reject a build system added upstream and only the shape of the value
-is checked; whether the chosen build system matches the upstream build
-recipe needs payload knowledge; whether the build system macros exist in the
-build root needs the build environment; and the stage tags ``%prep -a`` and
-``%conf -p`` are section annotations rather than fields. No network access
-and no ``rpm`` invocation is performed, so the rule works on a bare
-checkout.
+explicit sections is legitimate; whether the chosen build system matches the
+upstream build recipe needs payload knowledge; whether the build system
+macros exist in the build root needs the build environment; and the stage
+tags ``%prep -a`` and ``%conf -p`` are section annotations rather than
+fields. No network access and no ``rpm`` invocation is performed, so the
+rule works on a bare checkout.
 """
 from __future__ import annotations
 
@@ -88,6 +93,21 @@ RE_SOURCE_N = re.compile(r'^source\d*$', re.IGNORECASE)
 # One bare lowercase build system name: "autotools", "cmake", "meson",
 # "golangmodules", "rustcrates", "perlmaker".
 RE_BUILD_SYSTEM_TOKEN = re.compile(r'^[a-z][a-z0-9_]*$')
+
+# The declarative build systems documented under BuildSystems. The list is
+# maintained here because the main spec deliberately does not carry it.
+SUPPORTED_BUILD_SYSTEMS: frozenset[str] = frozenset({
+    'autotools',
+    'cmake',
+    'golang',
+    'golangmodules',
+    'meson',
+    'perlbuild',
+    'perlmaker',
+    'pyproject',
+    'rust',
+    'rustcrates',
+})
 
 # A macro reference. The value of this field is a fixed keyword rather than
 # a parameterised argument, so a macro reference is reported instead of
@@ -311,6 +331,23 @@ def _check_value(value: str, line: int) -> list[str]:
     ]
 
 
+def _check_supported(value: str, line: int) -> list[str]:
+    """S7: the name is a documented declarative build system.
+
+    An empty or malformed value is left to S2 and S3, so one defect is
+    reported once. A macro value is likewise left to S3.
+    """
+    if RE_BUILD_SYSTEM_TOKEN.match(value) is None:
+        return []
+    if value in SUPPORTED_BUILD_SYSTEMS:
+        return []
+    names = ', '.join(f'"{name}"' for name in sorted(SUPPORTED_BUILD_SYSTEMS))
+    return [
+        f'BuildSystem "{value}" (line {line}) is not a supported '
+        f'declarative build system; use one of {names}',
+    ]
+
+
 def _check_duplicate(
     systems: list[tuple[str, str, int]],
 ) -> list[str]:
@@ -390,6 +427,7 @@ def _check_spec_buildsystem_ext(
     check_field_case: bool = True,
     check_value: bool = True,
     check_position: bool = True,
+    check_supported: bool = True,
 ) -> list[str]:
     lines, error = _read_lines(filename)
     if error is not None:
@@ -406,6 +444,9 @@ def _check_spec_buildsystem_ext(
         if check_value:
             for _name, value, line in systems:
                 errors.extend(_check_value(value, line))
+        if check_supported:
+            for _name, value, line in systems:
+                errors.extend(_check_supported(value, line))
         errors.extend(_check_duplicate(systems))
         if check_position:
             errors.extend(
@@ -445,6 +486,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         action='store_true',
         help='do not report a misplaced BuildSystem field',
     )
+    parser.add_argument(
+        '--no-check-supported',
+        action='store_true',
+        help='do not report a build system name the supplement does not '
+             'document',
+    )
     args = parser.parse_args(argv)
 
     ret = 0
@@ -454,6 +501,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             check_field_case=not args.no_check_field_case,
             check_value=not args.no_check_value,
             check_position=not args.no_check_position,
+            check_supported=not args.no_check_supported,
         )
         if errors:
             ret = 1

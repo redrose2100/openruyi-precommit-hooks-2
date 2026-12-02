@@ -198,3 +198,27 @@ def test_multiple_violations_are_all_reported(tmp_path: Path) -> None:
     assert any('must not contain "-"' in f for f in findings), findings
     assert any('must not contain "_"' in f for f in findings), findings
     assert any('prerelease' in f for f in findings), findings
+
+
+def test_snapshot_with_two_pluses_is_reported(tmp_path: Path) -> None:
+    findings = _findings(tmp_path, '0+git20250808.ee5b7e3+extra')
+    assert any('more than one "+"' in f for f in findings), findings
+
+
+def test_snapshot_with_an_empty_base_is_reported(tmp_path: Path) -> None:
+    findings = _findings(tmp_path, '+git20250808.ee5b7e3')
+    assert any('empty base' in f for f in findings), findings
+
+
+def test_read_error_is_reported_for_a_missing_file(tmp_path: Path) -> None:
+    errors = _check_spec_version(str(tmp_path / 'nope.spec'))
+    assert len(errors) == 1, errors
+    assert 'No such file' in errors[0] or 'Errno' in errors[0], errors
+
+
+def test_non_utf8_spec_is_reported(tmp_path: Path) -> None:
+    path = tmp_path / 'bad.spec'
+    path.write_bytes(b'Name: foo\nVersion: 1.0\n\xff\n')
+    errors = _check_spec_version(str(path))
+    assert len(errors) == 1, errors
+    assert 'file is not valid UTF-8' in errors[0], errors

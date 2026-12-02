@@ -704,3 +704,175 @@ def test_main_honours_a_disabled_checkpoint(
     )
     assert rule.main(['--no-check-provider-prefix', path]) == 0
     assert capsys.readouterr().out == ''
+
+
+# --------------------------------------------------------------------------
+# Helper branches
+# --------------------------------------------------------------------------
+
+EMPTY = rule._Analysis({}, [], '')
+
+
+def _analysis(
+    fields: list[tuple[str, str, str, int]],
+    macros: dict[str, rule._Macro] | None = None,
+) -> rule._Analysis:
+    return rule._Analysis(macros or {}, [rule._Block(list(fields))], '')
+
+
+def test_read_error_for_a_directory(tmp_path: Path) -> None:
+    errors = CHECK(str(tmp_path))
+    assert len(errors) == 1, errors
+    assert 'Errno' in errors[0] or 'Is a directory' in errors[0], errors
+
+
+def test_macro_backslash_continuation_is_joined() -> None:
+    macros = rule._definitions(['%global x foo ' + '\\', ' bar'])
+    assert 'bar' in macros['x'].value
+
+
+def test_shrink_block_continuation_is_joined() -> None:
+    macros = rule._definitions(['%global x %{shrink:', ' foo}'])
+    assert 'foo' in macros['x'].value
+
+
+def test_unclosed_macro_at_end_of_file_is_kept() -> None:
+    macros = rule._definitions(['%global x {'])
+    assert 'x' in macros
+
+
+def test_expansion_stops_at_the_depth_limit() -> None:
+    macros = {}
+    for index in range(12):
+        macros[f'm{index}'] = rule._Macro(f'%{{m{index + 1}}}', index + 1)
+    assert '%' in rule._expand('%{m0}', macros)
+
+
+def test_macro_block_lines_are_skipped_when_splitting_blocks() -> None:
+    blocks = rule._blocks_of(['Name: {', 'junk'])
+    assert len(blocks) == 1
+    assert blocks[0].fields == [('Name', '', '{', 1)]
+
+
+def test_comment_lines_are_ignored_when_splitting_blocks() -> None:
+    blocks = rule._blocks_of(['# comment', 'Name: x'])
+    assert blocks[0].fields == [('Name', '', 'x', 2)]
+
+
+def test_entries_split_on_a_top_level_comma() -> None:
+    assert rule._entries('crate(a), crate(b)') == ['crate(a)', 'crate(b)']
+
+
+def test_entry_name_is_empty_without_a_name() -> None:
+    assert rule._entry_name('>=') == ''
+
+
+def test_primary_name_is_none_without_a_name_field() -> None:
+    assert rule._primary_name(EMPTY) is None
+
+
+def test_macro_value_is_none_when_absent_or_unresolved() -> None:
+    assert rule._macro_value(EMPTY, rule.CRATE_NAME) is None
+    analysis = rule._Analysis(
+        {rule.CRATE_NAME: rule._Macro('%{undefined}', 1)}, [], '',
+    )
+    assert rule._macro_value(analysis, rule.CRATE_NAME) is None
+
+
+def test_compat_key_rejects_an_empty_or_non_numeric_core() -> None:
+    assert rule._compat_key('') is None
+    assert rule._compat_key('x.1') is None
+    assert rule._compat_key('1.2-rc') is None
+
+
+def test_is_finer_rejects_an_empty_suffix_or_key() -> None:
+    assert rule._is_finer('', '1') is False
+    assert rule._is_finer('1', '') is False
+
+
+def test_provider_checks_return_empty_without_a_name() -> None:
+    assert rule._check_provider_prefix(EMPTY) == []
+    assert rule._check_provider_consistency('x.spec', EMPTY) == []
+    assert rule._check_pkgname(EMPTY) == []
+    assert rule._check_provider_capability(EMPTY) == []
+    assert rule._check_provider_cargo_toml('x.spec', EMPTY) == []
+
+
+def test_compat_group_returns_early_without_a_crate_macro() -> None:
+    assert rule._check_compat_group(EMPTY) == []
+
+
+def test_compat_group_returns_without_any_version() -> None:
+    analysis = _analysis(
+        [('Name', '', 'rust-foo', 1)],
+        {rule.CRATE_NAME: rule._Macro('foo', 1)},
+    )
+    assert rule._check_compat_group(analysis) == []
+
+
+def test_compat_group_falls_back_to_the_version_field() -> None:
+    analysis = _analysis(
+        [('Name', '', 'rust-foo', 1), ('Version', '', '1.2.3', 2)],
+        {rule.CRATE_NAME: rule._Macro('foo', 1)},
+    )
+    errors = rule._check_compat_group(analysis)
+    assert len(errors) == 1, errors
+    assert 'compatibility name' in errors[0], errors
+
+
+def test_compat_granularity_returns_early_without_inputs() -> None:
+    assert rule._check_compat_granularity(EMPTY) == []
+    crate_only = rule._Analysis(
+        {rule.CRATE_NAME: rule._Macro('foo', 1)}, [], '',
+    )
+    assert rule._check_compat_granularity(crate_only) == []
+    bad_version = rule._Analysis(
+        {
+            rule.CRATE_NAME: rule._Macro('foo', 1),
+            rule.FULL_VERSION: rule._Macro('x.1', 2),
+        },
+        [], '',
+    )
+    assert rule._check_compat_granularity(bad_version) == []
+    no_pkgname = rule._Analysis(
+        {
+            rule.CRATE_NAME: rule._Macro('foo', 1),
+            rule.FULL_VERSION: rule._Macro('1.0.0', 2),
+        },
+        [], '',
+    )
+    assert rule._check_compat_granularity(no_pkgname) == []
+
+
+def test_crate_checks_skip_a_non_rust_ecosystem() -> None:
+    assert rule._check_crate_capability(EMPTY, {}) == []
+    assert rule._check_crate_version(EMPTY, {}) == []
+
+
+def test_pyproject_without_crate_dependencies_is_ignored() -> None:
+    analysis = _analysis([('BuildRequires', '', 'rust-toolchain', 1)])
+    assert rule._check_pyproject_toolchain(
+        analysis, {rule.PYPROJECT: 1},
+    ) == []
+
+
+def test_provider_capability_skips_a_non_capability_entry() -> None:
+    analysis = _analysis(
+        [('Provides', '', 'rust-serde >= 1', 3)],
+        {rule.PKGNAME: rule._Macro('serde-1', 1)},
+    )
+    errors = rule._check_provider_capability(analysis)
+    assert len(errors) == 1, errors
+
+
+def test_provider_consistency_skips_an_unresolved_name() -> None:
+    analysis = _analysis([('Name', '', 'rust-%{undefined}', 1)])
+    assert rule._check_provider_consistency('x.spec', analysis) == []
+
+
+def test_compat_group_skips_a_name_without_the_rust_prefix() -> None:
+    analysis = _analysis(
+        [('Name', '', 'foo', 1), ('Version', '', '1.2.3', 2)],
+        {rule.CRATE_NAME: rule._Macro('foo', 1)},
+    )
+    assert rule._check_compat_group(analysis) == []

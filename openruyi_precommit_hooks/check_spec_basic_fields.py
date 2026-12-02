@@ -13,6 +13,9 @@ Skeleton Example" sections of the openRuyi Packaging Specification:
 * ``Release`` should use ``%autorelease``
 * inside each field block the five core fields should appear in the
   documented order
+* a ``%description`` section is not empty, and every subpackage has one;
+  a package generated inside a conditional branch and a package whose
+  description comes from a section-providing macro are exempt
 
 Only the five core fields are order checked. The documented relative order
 of the fourteen optional fields is not enforced here: the repository writes
@@ -32,6 +35,7 @@ from __future__ import annotations
 import argparse
 import re
 from collections.abc import Sequence
+from typing import NamedTuple
 
 
 # Fields every spec must contain, in the documented relative order. Order is
@@ -147,6 +151,196 @@ _RE_RELEASE_AUTO = re.compile(r'^%(?:autorelease|\{autorelease\})$')
 _RE_CHANGELOG_AUTO = re.compile(
     r'^%(?:autochangelog|\{autochangelog\}|\{\?autochangelog\})$',
 )
+
+# A "%package" or "%description" header. The argument text is captured
+# verbatim because the package may be named by a suffix ("devel") or by an
+# explicit name after "-n".
+_RE_PACKAGE_REST = re.compile(r'^%package\b(.*)$')
+_RE_DESCRIPTION_REST = re.compile(r'^%description\b(.*)$')
+
+# A macro reference in a resolved package name. A name that still carries
+# one after "%{name}" is replaced cannot be compared without expanding it.
+_RE_MACRO = re.compile(r'%\{[^}]*\}')
+
+
+class _DescriptionBlock(NamedTuple):
+    """One ``%description`` section and the lines of its body."""
+
+    offset: int
+    mode: str
+    value: str | None
+    body: list[str]
+
+
+def _package_head(rest: str) -> tuple[str, str | None]:
+    """Split a ``%package`` argument list into ``(mode, name)``.
+
+    ``mode`` is ``"n"`` for an explicit name, ``"suffix"`` for a bare
+    suffix and ``"main"`` when the header names no package.
+    """
+    tokens = rest.split()
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token == '-n' and index + 1 < len(tokens):
+            return 'n', tokens[index + 1]
+        if token == '-l' and index + 1 < len(tokens):
+            # A locale qualifier ("%description -l en") names no package.
+            index += 2
+            continue
+        if token.startswith('-'):
+            index += 1
+            continue
+        return 'suffix', token
+    return 'main', None
+
+
+def _resolve_package(
+    main: str | None,
+    mode: str,
+    value: str | None,
+) -> str | None:
+    """Return the package name a header declares, as written."""
+    if mode == 'main':
+        return main
+    if value is None:
+        return None
+    if mode == 'n':
+        return value
+    if main is None:
+        return value
+    return f'{main}-{value}'
+
+
+def _canonical(name: str | None, main: str | None) -> str | None:
+    """Replace ``%{name}`` so two headers can be compared."""
+    if name is None or main is None:
+        return name
+    return name.replace('%{name}', main)
+
+
+def _description_blocks(
+    lines: list[str],
+    sections: list[tuple[str, int]],
+) -> list[_DescriptionBlock]:
+    """Return every literal ``%description`` section with its body.
+
+    A section-providing macro emits descriptions that are not visible in
+    the source; those are represented by the macro line itself and cannot
+    be attributed to a package name, so only a literal header is returned.
+    """
+    offsets = sorted({index for _, index in sections})
+    blocks: list[_DescriptionBlock] = []
+    for index, line in enumerate(lines):
+        if _is_section(line) != '%description':
+            continue
+        match = _RE_DESCRIPTION_REST.match(line)
+        assert match is not None
+        mode, value = _package_head(match.group(1))
+        end = next(
+            (offset for offset in offsets if offset > index),
+            len(lines),
+        )
+        blocks.append(
+            _DescriptionBlock(
+                offset=index,
+                mode=mode,
+                value=value,
+                body=lines[index + 1:end],
+            ),
+        )
+    return blocks
+
+
+def _has_content(body: list[str]) -> bool:
+    """Return whether a description body holds a non-comment line."""
+    return any(
+        line.strip() and not line.lstrip().startswith('#')
+        for line in body
+    )
+
+
+def _package_headers(lines: list[str]) -> list[tuple[int, str, str | None]]:
+    """Return ``(offset, mode, value)`` for every ``%package`` header."""
+    found: list[tuple[int, str, str | None]] = []
+    for index, line in enumerate(lines):
+        if _is_section(line) != '%package':
+            continue
+        match = _RE_PACKAGE_REST.match(line)
+        if match is None:
+            continue
+        mode, value = _package_head(match.group(1))
+        found.append((index, mode, value))
+    return found
+
+
+def _section_macro_present(lines: list[str]) -> bool:
+    """Return whether a macro expands into whole sections."""
+    return any(_macro_sections(line) is not None for line in lines)
+
+
+def _check_descriptions(
+    lines: list[str],
+    sections: list[tuple[str, int]],
+    main: str | None,
+) -> list[str]:
+    """B7: a ``%description`` is not empty and every subpackage has one.
+
+    The main package is only judged when a description exists, because a
+    missing main section is already reported by the missing-section check.
+    A subpackage is exempt from the presence check while a section-providing
+    macro may generate its description, and while the package itself is
+    written inside a conditional branch, because a missing conditional
+    section is not a violation.
+    """
+    blocks = _description_blocks(lines, sections)
+    by_name: dict[str | None, list[_DescriptionBlock]] = {}
+    for block in blocks:
+        name = _canonical(
+            _resolve_package(main, block.mode, block.value),
+            main,
+        )
+        by_name.setdefault(name, []).append(block)
+
+    errors: list[str] = []
+    main_key = main
+    main_blocks = by_name.get(main_key)
+    if main_key is not None and main_blocks is not None:
+        if not any(_has_content(block.body) for block in main_blocks):
+            first = main_blocks[0]
+            errors.append(
+                f'%description (line {first.offset + 1}) is empty; add a '
+                'description of the package',
+            )
+
+    macro_present = _section_macro_present(lines)
+    paths = _conditional_branch_paths(lines)
+    for offset, mode, value in _package_headers(lines):
+        if mode == 'main':
+            continue
+        name = _canonical(_resolve_package(main, mode, value), main)
+        if name is None:
+            continue
+        found = by_name.get(name)
+        if found is not None:
+            if not any(_has_content(block.body) for block in found):
+                first = found[0]
+                errors.append(
+                    f'%description for subpackage {name} '
+                    f'(line {first.offset + 1}) is empty; add a '
+                    'description of the subpackage',
+                )
+            continue
+        if (
+            macro_present or paths[offset] or
+            _RE_MACRO.search(name) is not None
+        ):
+            continue
+        errors.append(
+            f'subpackage {name} (line {offset + 1}) has no %description '
+            'section; every package the spec generates needs one',
+        )
+    return errors
 
 
 def _dedup(errors: list[str]) -> list[str]:
@@ -441,7 +635,23 @@ def _check_release(
     ]
 
 
-def _check_spec_basic_fields(filename: str) -> list[str]:
+def _name_value(
+    lines: list[str], blocks: list[dict[str, int]],
+) -> str | None:
+    """Return the main package name, or None when the field is absent."""
+    if not blocks:
+        return None
+    index = blocks[0].get('Name')
+    if index is None:
+        return None
+    return lines[index].split(':', 1)[1].strip()
+
+
+def _check_spec_basic_fields_ext(
+    filename: str,
+    *,
+    check_description: bool = True,
+) -> list[str]:
     try:
         with open(filename, encoding='utf-8') as f:
             lines = f.read().splitlines()
@@ -460,18 +670,34 @@ def _check_spec_basic_fields(filename: str) -> list[str]:
     errors.extend(_check_changelog(lines, sections))
     errors.extend(_check_field_order(blocks))
     errors.extend(_check_release(blocks, lines))
+    if check_description:
+        errors.extend(
+            _check_descriptions(lines, sections, _name_value(lines, blocks)),
+        )
 
     return _dedup([f'{filename}: {err}' for err in errors])
+
+
+def _check_spec_basic_fields(filename: str) -> list[str]:
+    return _check_spec_basic_fields_ext(filename)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument('filenames', nargs='*', help='spec files to check')
+    parser.add_argument(
+        '--no-check-description',
+        action='store_true',
+        help='do not report an empty description or a subpackage without one',
+    )
     args = parser.parse_args(argv)
 
     retv = 0
     for filename in args.filenames:
-        for err in _check_spec_basic_fields(filename):
+        for err in _check_spec_basic_fields_ext(
+            filename,
+            check_description=not args.no_check_description,
+        ):
             print(err)
             retv = 1
     return retv

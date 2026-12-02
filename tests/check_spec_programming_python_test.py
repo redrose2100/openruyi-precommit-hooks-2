@@ -190,7 +190,7 @@ def _single_error(tmp_path: Path, content: str) -> str:
 
 
 # --------------------------------------------------------------------------
-# Scope - only a spec that declares BuildSystem: pyproject is judged.
+# Scope - C1 to C5 judge a pyproject spec; C6 is universal.
 # --------------------------------------------------------------------------
 
 
@@ -199,8 +199,8 @@ def test_clean_spec_passes(tmp_path: Path) -> None:
 
 
 def test_cmake_package_with_python_bindings_is_ignored(tmp_path: Path) -> None:
-    # ceph installs into %{python3_sitelib} but builds with cmake, so it is
-    # a C++ package that merely ships Python bindings.
+    # ceph installs into %{python3_sitelib} but builds with cmake, so C1 to
+    # C5 do not judge it. It names python3-devel, which also satisfies C6.
     assert CHECK(_write(tmp_path, CMAKE_SPEC)) == []
 
 
@@ -547,6 +547,132 @@ def test_build_requires_on_python3_is_not_the_runtime_clause(
 
 
 # --------------------------------------------------------------------------
+# C6 - every spec that uses Python declares pkgconfig(python3).
+# --------------------------------------------------------------------------
+
+
+NON_PYPROJECT_MODULE_SPEC = CMAKE_SPEC.replace(
+    'BuildRequires:  python3-devel\n',
+    '',
+)
+
+NON_PYPROJECT_COMMAND_SPEC = CMAKE_SPEC.replace(
+    'BuildRequires:  python3-devel\n',
+    '',
+).replace(
+    '%files',
+    '%build\npython3 -m build --wheel\n\n%files',
+).replace(
+    '%{python3_sitelib}/ceph\n',
+    '',
+)
+
+
+def test_non_pyproject_spec_with_modules_needs_pkgconfig_python(
+    tmp_path: Path,
+) -> None:
+    message = _single_error(tmp_path, NON_PYPROJECT_MODULE_SPEC)
+    assert 'pkgconfig(python3)' in message
+    assert 'BuildRequires' in message
+
+
+def test_python3_command_needs_pkgconfig_python(tmp_path: Path) -> None:
+    # The build system is cmake and nothing installs into a module
+    # directory, but %build invokes the interpreter, so the clause applies.
+    message = _single_error(tmp_path, NON_PYPROJECT_COMMAND_SPEC)
+    assert 'pkgconfig(python3)' in message
+
+
+def test_python3_in_prose_is_not_an_invocation(tmp_path: Path) -> None:
+    content = NON_PYPROJECT_COMMAND_SPEC.replace(
+        'Distributed object store.',
+        'Distributed object store with python3 bindings.',
+    ).replace(
+        '%build\npython3 -m build --wheel\n\n', '',
+    )
+    assert CHECK(_write(tmp_path, content)) == []
+
+
+def test_package_without_python_is_not_asked_for_pkgconfig(
+    tmp_path: Path,
+) -> None:
+    assert CHECK(_write(tmp_path, GOLANG_SPEC)) == []
+
+
+def test_python_provide_alone_needs_pkgconfig_python(
+    tmp_path: Path,
+) -> None:
+    content = NON_PYPROJECT_MODULE_SPEC.replace(
+        '%{python3_sitelib}/ceph\n',
+        '',
+    ).replace(
+        '%description\n',
+        '%python_provide python3-ceph\n\n%description\n',
+    )
+    message = _single_error(tmp_path, content)
+    assert 'pkgconfig(python3)' in message
+
+
+@pytest.mark.parametrize(
+    'field', [
+        'BuildRequires:  pkgconfig(python3)',
+        'BuildRequires:  pkgconfig(python)',
+        'BuildRequires:  pkg-config(python3)',
+        'BuildRequires:  pkgconfig(python3) >= 3.9',
+        'BuildRequires:  python3-devel',
+    ],
+)
+def test_accepted_python_build_dependency(
+    tmp_path: Path, field: str,
+) -> None:
+    content = NON_PYPROJECT_MODULE_SPEC.replace(
+        '%description\n', f'{field}\n\n%description\n',
+    )
+    assert CHECK(_write(tmp_path, content)) == []
+
+
+def test_bare_python3_build_requires_does_not_satisfy(
+    tmp_path: Path,
+) -> None:
+    content = NON_PYPROJECT_MODULE_SPEC.replace(
+        '%description\n',
+        'BuildRequires:  python3\n\n%description\n',
+    )
+    message = _single_error(tmp_path, content)
+    assert 'pkgconfig(python3)' in message
+
+
+def test_runtime_python3_devel_does_not_satisfy(tmp_path: Path) -> None:
+    content = NON_PYPROJECT_MODULE_SPEC.replace(
+        '%description\n',
+        'Requires:       python3-devel\n\n%description\n',
+    )
+    message = _single_error(tmp_path, content)
+    assert 'pkgconfig(python3)' in message
+
+
+def test_pyproject_spec_defers_to_the_pyproject_hook(
+    tmp_path: Path,
+) -> None:
+    content = TOOL_SPEC.replace(
+        'BuildRequires:  python3-devel\n',
+        '',
+    ).replace(
+        '%{_bindir}/mkosi\n',
+        '%{_bindir}/mkosi\n%{python3_sitelib}/mkosi\n',
+    )
+    messages = _messages(tmp_path, content)
+    assert all('pkgconfig(python3)' not in item for item in messages)
+
+
+def test_pkgconfig_checker_can_be_disabled(tmp_path: Path) -> None:
+    assert CHECK_EXT(
+        _write(tmp_path, NON_PYPROJECT_MODULE_SPEC),
+        check_pkgconfig_python=False,
+    ) == []
+
+
+# --------------------------------------------------------------------------
 # Entry point - the command line returns 1 on a finding and 0 otherwise.
 # --------------------------------------------------------------------------
 
@@ -577,6 +703,7 @@ def test_main_renders_the_help_text(
     out = capsys.readouterr().out
     assert '--no-check-python3-provides' in out
     assert '--no-check-python3-requires' in out
+    assert '--no-check-pkgconfig-python' in out
     assert '%%' not in out
 
 
@@ -601,4 +728,11 @@ def test_main_disables_two_checkpoints(tmp_path: Path) -> None:
         '--no-check-package-name',
         '--no-check-python3-provides',
         _write(tmp_path, UNPREFIXED_SPEC),
+    ]) == 0
+
+
+def test_main_disables_the_pkgconfig_checkpoint(tmp_path: Path) -> None:
+    assert rule.main([
+        '--no-check-pkgconfig-python',
+        _write(tmp_path, NON_PYPROJECT_MODULE_SPEC),
     ]) == 0
