@@ -5,10 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from openruyi_precommit_hooks.check_spec_path_macros import (
-    _check_spec_path_macros,
-    _check_spec_path_macros_ext,
-)
+from openruyi_precommit_hooks.check_spec_path_macros import _check_spec_path_macros
+from openruyi_precommit_hooks.check_spec_path_macros import _check_spec_path_macros_ext
 from openruyi_precommit_hooks.check_spec_path_macros import main
 
 VALID_SPEC = """\

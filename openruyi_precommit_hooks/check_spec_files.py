@@ -156,7 +156,7 @@ class _FilesBlock(NamedTuple):
     line: int
     mode: str
     value: str | None
-    entries: list['_Entry']
+    entries: list[_Entry]
 
 
 class _Entry(NamedTuple):

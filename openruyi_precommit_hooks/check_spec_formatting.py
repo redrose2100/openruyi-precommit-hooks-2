@@ -23,9 +23,9 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
-from typing import Sequence
 
 RE_FIELD = re.compile(r'^([A-Za-z][A-Za-z0-9_]*)(?:\([^)]*\))?[ \t]*:')
 

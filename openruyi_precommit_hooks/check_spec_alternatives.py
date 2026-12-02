@@ -340,8 +340,8 @@ def _has_alternatives_requires(
 ) -> bool:
     """Return whether a Requires field names the alternatives package."""
     return any(
-        name.lower() == 'requires'
-        and RE_ALTERNATIVES_REQUIRES.search(value) is not None
+        name.lower() == 'requires' and
+        RE_ALTERNATIVES_REQUIRES.search(value) is not None
         for name, value, _line in fields
     )
 
