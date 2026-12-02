@@ -7,13 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-02
+
 ### Changed
 
 - Renamed the SPDX header rule from `check-spdx-header` to
   `check-spec-header` so every rule ID uses the `check-spec-*` prefix. The
   module moved to `openruyi_precommit_hooks/check_spec_header.py` (helper
-  `_check_spec_header`), the rule doc to `docs/rules/check-spec-header.md`,
-  and the test to `tests/check_spec_header_test.py`. The old hook ID is no
+  `_check_spec_header`), the rule documentation was folded into
+  `docs/user-guide.md`, and the test moved to
+  `tests/check_spec_header_test.py`. The old hook ID is no
   longer registered, so existing `.pre-commit-config.yaml` files must update
   `id: check-spdx-header` to `id: check-spec-header`.
 
@@ -221,3 +224,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   consistent with the README "Commit Convention" section.
 - Rule documentation `docs/rules/`, user guide `docs/user-guide.md`, and
   README Hooks list.
+- The rule set now covers all 38 hooks documented in `docs/user-guide.md`;
+  the hooks added after the first thirteen are `check-spec-epoch`,
+  `check-spec-files`, `check-spec-buildoption`,
+  `check-spec-buildrequires`, `check-spec-requires`,
+  `check-spec-subpackaging`, `check-spec-script`,
+  `check-spec-condition-build`, `check-spec-build-autotools`,
+  `check-spec-build-cmake`, `check-spec-build-go`,
+  `check-spec-build-meson`, `check-spec-build-perl`,
+  `check-spec-build-pyproject`, `check-spec-build-rust`,
+  `check-spec-programming-golang`, `check-spec-programming-perl`,
+  `check-spec-programming-python`, `check-spec-programming-rust`,
+  `check-spec-fonts`, `check-spec-lang-pack`, `check-spec-alternatives`,
+  `check-spec-path-macros`, `check-spec-english-text`, and
+  `check-spec-formatting`. Each hook validates its section of the
+  packaging guidelines, prints `file: message` findings, and exits
+  non-zero when a check fails.

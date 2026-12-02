@@ -67,7 +67,7 @@ Add the hooks to `.pre-commit-config.yaml`:
 
 ```yaml
 -   repo: https://github.com/openRuyi-Project/openruyi-precommit-hooks
-    rev: main  # pin a release tag for reproducible checks
+    rev: v0.1.0  # pin a release tag for reproducible checks
     hooks:
     -   id: check-spec-header
     -   id: check-spec-basic-fields
