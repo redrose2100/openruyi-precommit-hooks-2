@@ -1,0 +1,10 @@
+include CHANGELOG.md
+include LICENSE
+include README.md
+include pyproject.toml
+include tox.ini
+include requirements-dev.txt
+include .pre-commit-config.yaml
+include .pre-commit-hooks.yaml
+recursive-include docs *.md
+recursive-include tests *.py
