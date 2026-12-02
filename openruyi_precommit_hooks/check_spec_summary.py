@@ -1,0 +1,144 @@
+# SPDX-FileCopyrightText: 2026 Institute of Software, Chinese Academy of Sciences (ISCAS)  # noqa: E501
+# SPDX-License-Identifier: MIT
+"""Check the ``Summary`` field of spec files against the openRuyi guidelines.
+
+The rule is limited to the ``Summary`` field, traceable to a single
+document:
+
+* ``https://www.openruyi.cn/zh-Hans/docs/guide/packaging-guidelines``
+  (``#summary`` section and the *layout and readability* clause that
+  requires American English)
+
+Checkpoints
+-----------
+
+S1. ``Summary`` is present and non-empty.
+S2. The value must not end with an English period ``.``.
+S3. The value should be English only (American English); any non-ASCII
+    character violates this checkpoint.
+
+A macro-valued summary such as ``Summary: %{summary}`` cannot be judged
+statically, so S2-S3 are skipped for it; S1 still fires when the field is
+missing or empty. Subpackage ``Summary`` lines (inside ``%package``
+blocks) are covered by every checkpoint, exactly like the main package
+field.
+
+Everything that is not statically decidable is deliberately out of scope:
+judging whether a summary is "brief", and judging whether an ASCII summary
+is grammatical American English.
+"""
+from __future__ import annotations
+
+import argparse
+import re
+from collections.abc import Sequence
+
+from openruyi_precommit_hooks._specfile import dedup_messages
+from openruyi_precommit_hooks._specfile import read_lines
+
+
+# Matches a top-level "Summary: value" line, including an empty value. Applied
+# per line, never to the whole file: a non-MULTILINE search over the full text
+# matches nothing.
+_RE_SUMMARY = re.compile(r'^Summary\s*:\s*(.*)$')
+
+# A non-ASCII character: anything above U+007F. A summary that contains one
+# is not English-only (S3). ASCII punctuation is untouched by this check.
+_RE_NON_ASCII = re.compile(r'[^\x00-\x7F]')
+
+
+def _find_summaries(lines: list[str]) -> list[tuple[str, int]]:
+    """Return every ``Summary:`` value and its 1-based line number.
+
+    Comment lines, ``%global``/``%define`` lines and RPM conditional lines
+    can never match because none of them start with ``Summary`` followed by
+    a colon at column 0. The main package field and every subpackage field
+    block are covered alike. A declared but valueless ``Summary:`` yields
+    an empty string, which is distinct from a missing field.
+    """
+    return [
+        (match.group(1).strip(), index)
+        for index, line in enumerate(lines, start=1)
+        for match in [_RE_SUMMARY.match(line)]
+        if match is not None
+    ]
+
+
+def _check_present(summaries: list[tuple[str, int]]) -> list[str]:
+    """S1: the spec must declare a non-empty ``Summary``."""
+    errors: list[str] = []
+    if not summaries:
+        return ['Summary field is missing']
+    for value, line in summaries:
+        if not value:
+            errors.append(f'Summary field is empty (line {line})')
+    return errors
+
+
+def _check_no_period(value: str, line: int) -> list[str]:
+    """S2: the value must not end with an English period ``.``."""
+    if value.endswith('.'):
+        return [
+            f'Summary "{value}" (line {line}) must not end with a '
+            'period "."',
+        ]
+    return []
+
+
+def _check_english(value: str, line: int) -> list[str]:
+    """S3: the value should be English only (American English)."""
+    if _RE_NON_ASCII.search(value):
+        return [
+            f'Summary "{value}" (line {line}) contains non-ASCII '
+            'characters; write a brief English summary',
+        ]
+    return []
+
+
+def _is_macro_value(value: str) -> bool:
+    """True when the value still holds an unresolved ``%`` reference.
+
+    ``%{?foo}``, ``%{foo}`` and bare ``%foo`` all expand at build time, so
+    the visible text is not the final value. The empty string contains no
+    ``%`` and is handled by S1 instead.
+    """
+    return '%' in value
+
+
+def _check_spec_summary(filename: str) -> list[str]:
+    lines, error = read_lines(filename)
+    if error is not None:
+        return [error]
+    assert lines is not None
+
+    summaries = _find_summaries(lines)
+
+    errors: list[str] = []
+    errors.extend(_check_present(summaries))
+
+    for value, line in summaries:
+        if not value:
+            continue  # S1 already reported the empty value
+        if _is_macro_value(value):
+            continue  # macro value: cannot statically judge S2-S3
+        errors.extend(_check_no_period(value, line))
+        errors.extend(_check_english(value, line))
+
+    return dedup_messages([f'{filename}: {err}' for err in errors])
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument('filenames', nargs='*', help='spec files to check')
+    args = parser.parse_args(argv)
+
+    retv = 0
+    for filename in args.filenames:
+        for err in _check_spec_summary(filename):
+            print(err)
+            retv = 1
+    return retv
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

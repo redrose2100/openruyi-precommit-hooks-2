@@ -1,8 +1,561 @@
-- id: check-spdx-header
-  name: check-spdx-header
+- id: check-spec-header
+  name: check-spec-header
   description: Ensure spec files start with the required SPDX copyright and license header.
-  entry: check-spdx-header
+  entry: check-spec-header
   language: python
   types_or: [spec]
-  # Only check staged files; skip if nothing changed.
-  pass_filenames: true
+
+- id: check-spec-basic-fields
+  name: check-spec-basic-fields
+  description: >-
+    Ensure spec files follow the basic fields and sections rules from the
+    openRuyi packaging guidelines: the core fields and required sections are
+    present and ordered, adjacent sections are separated by a blank line,
+    %changelog uses %autochangelog, Release uses %autorelease, every
+    %description is non-empty, and every subpackage has a %description. Use
+    --no-check-description to skip the description checks.
+  entry: check-spec-basic-fields
+  language: python
+  types_or: [spec]
+
+- id: check-spec-epoch
+  name: check-spec-epoch
+  description: >-
+    Ensure the optional Epoch field follows the rules from the openRuyi
+    packaging guidelines: the value must be a non-negative integer, a comment
+    must explain why the field is needed directly above it, and an explicit
+    Epoch: 0 is reported because zero is the default. Use --no-check-value,
+    --no-check-comment and --no-check-zero to skip the individual checks.
+  entry: check-spec-epoch
+  language: python
+  types_or: [spec]
+
+- id: check-spec-files
+  name: check-spec-files
+  description: >-
+    Ensure the %files sections follow the rules from the openRuyi packaging
+    guidelines: every generated binary package has a %files section, except
+    the feature metapackages of a rustcrates spec; no file is listed twice
+    except a %license or %doc entry, which installs under the package's own
+    license or doc directory and may therefore repeat across packages or
+    appear once in each of the two, a %ghost entry, which is not shipped
+    and is shared by the alternatives targets of several packages, or an
+    entry repeated in mutually
+    exclusive conditional branches, of which only one reaches the built
+    package; no .la file is
+    packaged, locale files are handled by
+    %find_lang instead of a wildcard, and a license text file is marked with
+    %license. Use --no-check-files, --no-check-duplicates,
+    --no-check-libtool, --no-check-locale and --no-check-license to skip the
+    individual checks.
+  entry: check-spec-files
+  language: python
+  types_or: [spec]
+
+- id: check-spec-name
+  name: check-spec-name
+  description: Ensure the spec Name field follows the naming rules from the openRuyi packaging guidelines. A capitalized name is checked against the case its Source URLs use; use --no-check-upstream-case to skip that and --no-check-case to skip the case rule as well, and --check-separator to also reject underscores.
+  entry: check-spec-name
+  language: python
+  types_or: [spec]
+
+- id: check-spec-version
+  name: check-spec-version
+  description: Ensure the spec Version field follows the version rules from the openRuyi packaging guidelines.
+  entry: check-spec-version
+  language: python
+  types_or: [spec]
+
+- id: check-spec-release
+  name: check-spec-release
+  description: >-
+    Ensure the spec Release field follows the release rules from the openRuyi
+    packaging guidelines: it must be present and use %autorelease, must not
+    hard-code a distribution suffix, and the %{dist} macro must not be
+    overridden.
+  entry: check-spec-release
+  language: python
+  types_or: [spec]
+
+- id: check-spec-summary
+  name: check-spec-summary
+  description: >-
+    Ensure the spec Summary field follows the summary rules from the openRuyi
+    packaging guidelines: it must be present and non-empty, must not end with
+    an English period, and should be English only.
+  entry: check-spec-summary
+  language: python
+  types_or: [spec]
+
+- id: check-spec-license
+  name: check-spec-license
+  description: >-
+    Ensure the spec License field follows the license rules from the openRuyi
+    packaging guidelines: the value must be a valid SPDX license expression,
+    every identifier must exist in the SPDX license list, and identifiers must
+    use the canonical case.
+  entry: check-spec-license
+  language: python
+  types_or: [spec]
+
+- id: check-spec-url
+  name: check-spec-url
+  description: >-
+    Ensure the spec URL field follows the URL rules from the openRuyi
+    packaging guidelines: the spec must set URL to the package website or the
+    project source URL, or write the placeholder comment; the value must be an
+    absolute URL and must not be built from macros; the field must be spelled
+    URL. Use --no-check-field-case to skip the spelling rule.
+  entry: check-spec-url
+  language: python
+  types_or: [spec]
+
+- id: check-spec-vcs
+  name: check-spec-vcs
+  description: >-
+    Ensure the spec VCS field follows the VCS rules from the openRuyi packaging
+    guidelines: VCS may be omitted only when URL already names the source
+    repository, and is required otherwise, either as a cloneable address or as
+    the placeholder comment; the value must be a clone URL and must not be
+    built from macros; the field must be spelled VCS. Use
+    --no-check-field-case to skip the spelling rule and --no-check-doc-site to
+    accept a documentation or package-index URL without VCS.
+  entry: check-spec-vcs
+  language: python
+  types_or: [spec]
+
+- id: check-spec-source
+  name: check-spec-source
+  description: >-
+    Ensure the spec Source, SourceN and %sourcelist declarations follow the
+    source rules from the openRuyi packaging guidelines: every network source
+    needs an adjacent RemoteAsset comment carrying a sha256 checksum, a VCS
+    fetch also needs CreateArchive, a *.googlesource.com archive must be
+    fetched from a Git tag with CreateArchive because it has no stable
+    checksum, sources must be numbered from 0 without gaps, SourceForge URLs
+    must use downloads.sourceforge.net, the tarball name must be derivable
+    from the URL, and the field must be spelled Source or SourceN. Use
+    --no-check-field-case to skip the spelling rule,
+    --no-check-index-sequence to allow numbering gaps, and
+    --no-check-googlesource to skip the dynamic archive rule.
+  entry: check-spec-source
+  language: python
+  types_or: [spec]
+
+- id: check-spec-buildarch
+  name: check-spec-buildarch
+  description: >-
+    Ensure the spec BuildArch field follows the build architecture rules from
+    the openRuyi packaging guidelines: the field is spelled BuildArch, carries
+    one bare lowercase architecture token, is written at most once per field
+    block, sits after the last Source, SourceN or %sourcelist declaration and
+    before BuildSystem, and does not make a noarch block depend on the build
+    architecture. The field is conditional, so a spec without it is never
+    reported. Use --no-check-field-case to skip the spelling rule and
+    --no-check-noarch to skip the noarch rule.
+  entry: check-spec-buildarch
+  language: python
+  types_or: [spec]
+
+- id: check-spec-buildsystem
+  name: check-spec-buildsystem
+  description: >-
+    Ensure the spec BuildSystem field follows the declarative build system
+    rules from the openRuyi packaging guidelines: the field is spelled
+    BuildSystem, carries one literal lowercase build system name rather than
+    an empty value or a macro reference, names one of the documented build
+    systems, is written at most once per field block, sits after the last
+    Source, SourceN or %sourcelist declaration, and sits after BuildArch and
+    before BuildRequires. The field is conditional, so a spec without it is
+    never reported. Use --no-check-field-case to skip the spelling rule,
+    --no-check-value to skip the value shape rules, --no-check-position to
+    skip the position rules and --no-check-supported to accept a build
+    system the supplement does not document yet.
+  entry: check-spec-buildsystem
+  language: python
+  types_or: [spec]
+
+- id: check-spec-buildoption
+  name: check-spec-buildoption
+  description: >-
+    Ensure the spec BuildOption declarations follow the openRuyi BuildOption
+    rules: the field is spelled BuildOption, names a stage, keeps the stage to
+    one bare lowercase token, separates the colon from the argument with
+    exactly two spaces, carries a non-empty argument, sits in a header field
+    block after BuildSystem and before BuildRequires, and lists the stages in
+    the rpm build process order. The field is conditional, so a spec without
+    it is never reported. Use --no-check-field-case to skip the spelling rule,
+    --no-check-stage to skip the stage rules, --no-check-spacing to skip the
+    separator and argument rules, --no-check-position to skip the position
+    rule and --no-check-order to skip the stage order rule.
+  entry: check-spec-buildoption
+  language: python
+  types_or: [spec]
+
+- id: check-spec-buildrequires
+  name: check-spec-buildrequires
+  description: >-
+    Ensure the spec BuildRequires field follows the openRuyi BuildRequires
+    rules: the field is spelled BuildRequires, declares at least one
+    dependency, declares one dependency per line, does not repeat a clause
+    inside one field block, sits after BuildSystem and BuildOption and before
+    Provides, sits inside a header field block, and names a bare pkg-config
+    module. The field is conditional, so a spec without it is never reported.
+    Use --no-check-field-case to skip the spelling rule, --no-check-value to
+    skip the empty-field rule, --no-check-one-per-line to skip the
+    one-dependency rule, --no-check-duplicate to skip the repeated-clause
+    rule, --no-check-position to skip both position rules and
+    --no-check-pkgconfig to skip the pkg-config rule.
+  entry: check-spec-buildrequires
+  language: python
+  types_or: [spec]
+
+- id: check-spec-requires
+  name: check-spec-requires
+  description: >-
+    Ensure the spec Requires field follows the openRuyi Requires rules: the
+    field is spelled Requires, declares at least one dependency, declares one
+    dependency per line, does not repeat a clause inside one field block, sits
+    after Recommends and before Supplements, sits inside a header field block,
+    and pins the main package from a subpackage to its version and release
+    with the %{?_isa} architecture suffix. The field is conditional, so a spec
+    without it is never reported. Use --no-check-field-case to skip the
+    spelling rule, --no-check-value to skip the empty-field rule,
+    --no-check-one-per-line to skip the one-dependency rule,
+    --no-check-duplicate to skip the repeated-clause rule,
+    --no-check-position to skip both position rules and --no-check-main-pin
+    to skip the subpackage pin rules.
+  entry: check-spec-requires
+  language: python
+  types_or: [spec]
+
+- id: check-spec-patch-patchlist
+  name: check-spec-patch-patchlist
+  description: >-
+    Ensure spec patch declarations follow the openRuyi Patch and %patchlist
+    rules: every declaration group has one comment line above it, every patch
+    file name starts with four digits in the documented 0001-2999 ranges,
+    more than three patches imply %patchlist, the list sits above
+    %description, the Patch field sits above BuildOption or BuildRequires,
+    and a hand-written %prep that applies a patch manually carries a reason
+    comment. A spec without a patch is never reported. Use
+    --no-check-comment to skip the comment rule, --no-check-naming to skip
+    the naming rules, --no-check-patchlist to skip the list rules,
+    --no-check-position to skip the position rule and
+    --no-check-prep-comment to skip the %prep reason rule.
+  entry: check-spec-patch-patchlist
+  language: python
+  types_or: [spec]
+
+- id: check-spec-subpackaging
+  name: check-spec-subpackaging
+  description: >-
+    Ensure spec subpackaging follows the openRuyi Subpackaging and Splitting
+    rules and the SplitPackage supplement: a subpackage name separates its
+    parts with "-" rather than "_" or ".", an explicitly named subpackage
+    starts with the main package name, headers, pkgconfig files and CMake
+    package files live in the -devel subpackage, a -devel subpackage holds no
+    versioned shared library, the unversioned lib*.so link lives in the
+    -devel subpackage, and a subpackage that requires its base package pins
+    it as = %{version}-%{release}. Use --no-check-name to skip the name
+    separator, --no-check-name-prefix to skip the main package prefix,
+    --no-check-dev-files to skip the development file placement,
+    --no-check-versioned-library to skip the versioned library rule,
+    --no-check-unversioned-link to skip the linker link rule and
+    --no-check-dependency to skip the version pin rule.
+  entry: check-spec-subpackaging
+  language: python
+  types_or: [spec]
+
+- id: check-spec-script
+  name: check-spec-script
+  description: >-
+    Ensure spec scriptlets follow the openRuyi Scriptlet rules and the
+    Scriptlets supplement: a scriptlet that runs a single argument free
+    program uses the "-p" header form, a scriptlet does not leave the
+    transaction status to a bare command, each
+    transaction argument test is a range test rather than one exact count,
+    and an install side scriptlet does not carry the erase branch. Use
+    --no-check-single-program to skip the "-p" rule, --no-check-exit-status
+    to skip the success status rule,
+    --no-check-transaction-range to skip the range rule and
+    --no-check-transaction-side to skip the transaction side rule.
+  entry: check-spec-script
+  language: python
+  types_or: [spec]
+- id: check-spec-condition-build
+  name: check-spec-condition-build
+  description: >-
+    Ensure spec conditional build switches follow the openRuyi conditional
+    build rules: an optional build switch is declared with %bcond rather
+    than %bcond_with or %bcond_without, and every %bcond declaration
+    carries an explicit default value. Use --no-check-legacy-form to skip
+    the %bcond_with rule and --no-check-default-value to skip the default
+    value rule.
+  entry: check-spec-condition-build
+  language: python
+  types_or: [spec]
+
+- id: check-spec-build-autotools
+  name: check-spec-build-autotools
+  description: >-
+    Ensure a spec that declares the autotools build system also declares its
+    required BuildRequires: autoconf, automake, libtool and make. gcc is
+    exempt because the build environment preinstalls it. Use
+    --no-check-buildrequires to skip the rule and --check-dynamic to also
+    report a spec that uses %generate_buildrequires.
+  entry: check-spec-build-autotools
+  language: python
+  types_or: [spec]
+
+- id: check-spec-build-cmake
+  name: check-spec-build-cmake
+  description: >-
+    Ensure a spec that declares BuildSystem: cmake declares cmake in
+    BuildRequires, does not keep a %check section whose only statement is a
+    bare ctest, and does not repeat a value the cmake macros already define
+    in BuildOption(conf). Use --no-check-buildrequires,
+    --no-check-check-section and --no-check-build-option to skip the
+    individual checks.
+  entry: check-spec-build-cmake
+  language: python
+  types_or: [spec]
+
+- id: check-spec-build-go
+  name: check-spec-build-go
+  description: >-
+    Ensure a spec that declares BuildSystem: golang or golangmodules declares
+    both go and go-rpm-macros in BuildRequires, and defines the _name and
+    go_import_path macros in the header. Use --no-check-buildrequires,
+    --no-check-name-macro and --no-check-import-path-macro to skip the
+    individual checks.
+  entry: check-spec-build-go
+  language: python
+  types_or: [spec]
+
+- id: check-spec-build-meson
+  name: check-spec-build-meson
+  description: >-
+    Ensure a spec that declares BuildSystem: meson declares meson in
+    BuildRequires, writes every meson -D option in BuildOption(conf)
+    instead of another stage or an inline section statement, and does not
+    keep a plain %build or %install section with a body of its own. Use
+    --no-check-buildrequires, --no-check-option-position and
+    --no-check-plain-sections to skip the individual checks.
+  entry: check-spec-build-meson
+  language: python
+  types_or: [spec]
+
+- id: check-spec-build-perl
+  name: check-spec-build-perl
+  description: >-
+    Ensure a spec that declares BuildSystem: perlbuild or perlmaker
+    declares the shared Perl build dependencies, declares the module its
+    build system implies, and reads the generated file list with
+    %files -f. Use --no-check-shared-packages, --no-check-module and
+    --no-check-files-list to skip the individual checks.
+  entry: check-spec-build-perl
+  language: python
+  types_or: [spec]
+
+- id: check-spec-build-pyproject
+  name: check-spec-build-pyproject
+  description: >-
+    Ensure a spec that declares BuildSystem: pyproject declares the
+    pyproject macro package and a Python development dependency, passes
+    the module name to the install stage, keeps %check non-empty, and
+    states the reason for every BuildOption(check) group. Use
+    --no-check-macros-package, --no-check-python-devel,
+    --no-check-install-option, --no-check-install-option-module,
+    --no-check-check-section and --no-check-check-reason to skip the
+    individual checks.
+  entry: check-spec-build-pyproject
+  language: python
+  types_or: [spec]
+
+- id: check-spec-build-rust
+  name: check-spec-build-rust
+  description: >-
+    Ensure a spec that declares BuildSystem: rust or BuildSystem:
+    rustcrates declares the rust macro package, and that a rust spec also
+    declares the rust toolchain and keeps the system registry configuration
+    when it overrides %prep, while a rustcrates spec does not write %install
+    by hand. Use --no-check-crates-install, --no-check-rust-prep,
+    --no-check-macros-package and --no-check-toolchain to skip the
+    individual checks.
+  entry: check-spec-build-rust
+  language: python
+  types_or: [spec]
+
+- id: check-spec-programming-golang
+  name: check-spec-programming-golang
+  description: >-
+    Ensure a spec that declares a Go build system follows the Go language
+    packaging guideline: it declares the go toolchain and the go-rpm-macros
+    package, writes a Go library dependency as go(<import path>), states the
+    version of the go() capability it provides, installs every library file
+    under the Go source tree, derives the library package name from the
+    import path, keeps the go- prefix off the binary package name, keeps one
+    library per test include macro, requires a comment directly above each
+    Go test macro definition, and declares the packages that share an
+    import path mutually exclusive. Use --no-check-toolchain,
+    --no-check-macros-package, --no-check-virtual-dependency,
+    --no-check-capability-version, --no-check-files-location,
+    --no-check-package-name, --no-check-binary-name,
+    --no-check-test-include, --no-check-test-macro-comment and
+    --no-check-shared-import-path to skip the individual checks.
+  entry: check-spec-programming-golang
+  language: python
+  types_or: [spec]
+
+- id: check-spec-programming-perl
+  name: Check the Perl language packaging guideline
+  description: >-
+    Enforce the requirements that the Perl language guideline states for a
+    CPAN style module package. The spec must be named after the CPAN
+    distribution, must use a non-versioned metacpan URL, must declare the
+    shared Perl macro packages, must write module dependencies in the
+    perl(MODULE) form, must not hand-write build stages in a declarative
+    build system, must read a generated file list, and must keep .h files
+    in the module package. Use --no-check-package-name, --no-check-url,
+    --no-check-shared-packages, --no-check-build-module-form,
+    --no-check-runtime-capability, --no-check-declarative-stages,
+    --no-check-generated-filelist and --no-check-devel-headers to skip the
+    individual checks.
+  entry: check-spec-programming-perl
+  language: python
+  types_or: [spec]
+
+- id: check-spec-programming-python
+  name: Check the Python language packaging guideline
+  description: >-
+    Enforce the requirements that the Python language guideline states. A
+    library package built with the declarative pyproject build system must
+    carry the python- prefix, must define the srcname macro, must spell
+    that macro with a PEP 503 normalised name, must provide a python3-
+    capability, and must not declare an explicit runtime dependency on
+    python3. Independently of the build system, any spec that installs
+    Python modules, invokes python3 or carries %python_provide must declare
+    pkgconfig(python3) in BuildRequires; pkgconfig(python) and
+    python3-devel are accepted. Use --no-check-package-name,
+    --no-check-srcname, --no-check-srcname-normalised,
+    --no-check-python3-provides, --no-check-python3-requires and
+    --no-check-pkgconfig-python to skip the individual checks.
+  entry: check-spec-programming-python
+  language: python
+  types_or: [spec]
+
+- id: check-spec-programming-rust
+  name: Check the Rust language packaging guideline
+  description: >-
+    Enforce the requirements that the Rust language guideline states for a
+    crate provider package, a Rust application and a Python package with a
+    Rust extension. A crate provider must carry the rust- prefix, must
+    keep the provider directory name, the spec file name and Name
+    consistent, must define a pkgname macro that is the part of Name after
+    rust-, must group its version by the compatibility key the page
+    defines, must not use an unnecessarily fine-grained compatibility name,
+    must not declare a crate dependency with an ordinary package name, and
+    must advertise a crate(...) capability from a directory that keeps a
+    Cargo.toml. A crate(...) build dependency must carry a version
+    constraint, and a pyproject Rust extension must declare both rust and
+    rust-rpm-macros. Use --no-check-provider-prefix,
+    --no-check-provider-consistency, --no-check-pkgname,
+    --no-check-compat-group, --no-check-compat-granularity,
+    --no-check-crate-capability, --no-check-crate-version,
+    --no-check-pyproject-toolchain, --no-check-provider-capability and
+    --no-check-provider-cargo-toml to skip the individual checks.
+  entry: check-spec-programming-rust
+  language: python
+  types_or: [spec]
+
+- id: check-spec-fonts
+  name: Check the font packaging guideline
+  description: >-
+    Enforce the requirements that the font packaging guideline states for a
+    package that ships a system font. A package that ships a font file must
+    carry the fonts- prefix, must not name a licence that forbids
+    redistribution, must install the font into a directory the page
+    documents, must send a console or Web font to its own directory, must
+    match the file extension to the container it is installed into, must
+    convert a *.bdf bitmap font to *.pcf, must gzip a *.pcf bitmap font,
+    and must declare fonts-rpm-macros when it calls a font macro. The
+    %install and %files sections must reach a font directory through the
+    directory macro rather than a hardcoded path, the install macros must
+    only receive the extensions they support, and %font_files must list the
+    extensions the package actually installs. Use --no-check-name-prefix,
+    --no-check-licence, --no-check-install-dir, --no-check-exception-dir,
+    --no-check-extension, --no-check-bdf, --no-check-pcf-gzip,
+    --no-check-macro-requires, --no-check-install-macro,
+    --no-check-files-macro, --no-check-install-font-ext and
+    --no-check-font-files-ext to skip the individual checks.
+  entry: check-spec-fonts
+  language: python
+  types_or: [spec]
+
+- id: check-spec-lang-pack
+  name: Check the language pack packaging guideline
+  description: >-
+    Enforce the requirements that the language pack packaging guideline
+    states for the %find_lang macro. Every %find_lang call must run inside
+    %install, a call that omits --generate-subpackages must carry a comment
+    explaining why the recommended form cannot be used, and every *.lang
+    list that %files reads must be written by the spec. Use
+    --no-check-find-lang-section, --no-check-rationale and
+    --no-check-lang-source to skip the individual checks.
+  entry: check-spec-lang-pack
+  language: python
+  types_or: [spec]
+
+- id: check-spec-alternatives
+  name: check-spec-alternatives
+  description: >-
+    Enforce the alternatives mechanism rules from the openRuyi packaging
+    guidelines when a spec runs alternatives --install: the variant must be
+    installed under a suffixed path rather than the managed link path, the
+    original link path must be created with touch in %install, the link must
+    be marked %ghost in %files, and the spec must declare a Requires on the
+    alternatives implementation. A spec that does not use the mechanism is
+    never reported. Use --no-check-suffix, --no-check-touch,
+    --no-check-ghost and --no-check-requires to skip the individual checks.
+  entry: check-spec-alternatives
+  language: python
+  types_or: [spec]
+
+- id: check-spec-path-macros
+  name: check-spec-path-macros
+  description: >-
+    Enforce the standard path and compiler flag rules from the openRuyi
+    packaging guidelines: a %files entry and an explicit file installation
+    command in %install must reach a standard location through its path
+    macro rather than a literal path, and a manual gcc, cc, g++ or c++
+    command must use %{optflags} when compiling and %{build_ldflags} when
+    linking. The compiler check is opt-in with --check-compiler. Use
+    --no-check-files and --no-check-install to skip the path checks.
+  entry: check-spec-path-macros
+  language: python
+  types_or: [spec]
+
+- id: check-spec-english-text
+  name: check-spec-english-text
+  description: >-
+    Enforce the English-only rule of the openRuyi packaging guidelines: a
+    full-line comment and a %description body must not contain CJK
+    characters. Accented Latin letters, typographic punctuation and other
+    non-ASCII characters are accepted, because the rule targets Chinese,
+    Japanese and Korean text rather than every non-ASCII character. Use
+    --no-check-comments and --no-check-description to skip a scope.
+  entry: check-spec-english-text
+  language: python
+  types_or: [spec]
+
+- id: check-spec-formatting
+  name: check-spec-formatting
+  description: >-
+    Check the aligned field style the guidelines use in their samples: a
+    field with a value has at least two spaces after the colon. This
+    optional style hook is not part of the minimal configuration. Use
+    --no-check-spacing to skip the checkpoint.
+  entry: check-spec-formatting
+  language: python
+  types_or: [spec]
